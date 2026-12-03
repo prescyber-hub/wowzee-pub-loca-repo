@@ -1,0 +1,6 @@
+# Copy to android/key.properties (NEVER commit the real file).
+# Used by android/app/build.gradle.kts for release signing.
+storePassword=CHANGE_ME
+keyPassword=CHANGE_ME
+keyAlias=loca_upload
+storeFile=upload-keystore.jks

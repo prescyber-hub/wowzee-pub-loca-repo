@@ -1,0 +1,5 @@
+# Append to android/.gitignore (or repo root .gitignore)
+key.properties
+*.jks
+*.keystore
+upload-keystore.jks

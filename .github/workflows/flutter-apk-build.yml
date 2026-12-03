@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       require_stable_signing:
-        description: 'Fail the run if ANDROID_KEYSTORE_* secrets are missing (no debug fallback)'
+        description: 'Fail if ANDROID_KEYSTORE_* secrets missing (no debug fallback)'
         type: boolean
         default: true
 
@@ -118,7 +118,10 @@ jobs:
       - name: Seed libtorrent prebuilts from prior green APK
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GITHUB_REPOSITORY: ${{ github.repository || 'prescyber-hub/wowzee-pub-loca-repo' }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          # Soft bootstrap: first run has no releases yet; script exits 0.
+          # Set STRICT_LIBTORRENT_SEED=1 only when a prior APK release must exist.
+          STRICT_LIBTORRENT_SEED: "0"
         run: |
           chmod +x scripts/ci/seed-libtorrent-prebuilts.sh
           ./scripts/ci/seed-libtorrent-prebuilts.sh
@@ -148,17 +151,8 @@ jobs:
           REQUIRE_STABLE: ${{ github.event_name == 'workflow_dispatch' && inputs.require_stable_signing || false }}
         run: |
           set -uo pipefail
-          # Stable release signing for clean installs (Play Protect / upgrade path).
-          # Secrets (repo → Settings → Secrets and variables → Actions):
-          #   ANDROID_KEYSTORE_B64      base64 -w0 upload-keystore.jks
-          #   ANDROID_KEYSTORE_PASSWORD store password
-          #   ANDROID_KEY_PASSWORD      key password
-          #   ANDROID_KEY_ALIAS         e.g. loca_upload or wowzee_release
-          #
-          # Writes android/key.properties + android/app/release.jks so
-          # android/app/build.gradle.kts hasReleaseKeystore == true (release
-          # signingConfig, v1+v2). Same cert every run → uninstall-once then
-          # upgrade-friendly test APKs without disabling Play Protect.
+          # Secrets: ANDROID_KEYSTORE_B64 / _PASSWORD / KEY_PASSWORD / KEY_ALIAS
+          # Generate local keystore: bash scripts/gen_upload_keystore.sh
           missing=""
           [ -z "${KEYSTORE_B64}" ] && missing="$missing ANDROID_KEYSTORE_B64"
           [ -z "${STORE_PASSWORD}" ] && missing="$missing ANDROID_KEYSTORE_PASSWORD"
@@ -167,22 +161,19 @@ jobs:
 
           if [ -n "$missing" ]; then
             {
-              echo "::warning title=Unstable signing::Missing secrets — APK will use a throwaway debug key"
-              echo "⚠️  Missing signing secrets:$missing"
-              echo "    This APK is TEST-ONLY: uninstall existing package before install;"
-              echo "    in-place upgrades will fail (INSTALL_FAILED_UPDATE_INCOMPATIBLE)."
-              echo "    Set the four ANDROID_KEYSTORE_* secrets for stable release signing."
+              echo "::warning title=Unstable signing::Missing secrets — debug key fallback"
+              echo "Missing signing secrets:$missing"
+              echo "Run scripts/gen_upload_keystore.sh then set the four ANDROID_KEYSTORE_* secrets."
             } >&2
             echo "UNSTABLE_SIGNING=1" >> "$GITHUB_ENV"
             echo "SIGNING_MODE=debug-fallback" >> "$GITHUB_ENV"
             {
               echo "## APK signing"
-              echo "- **mode:** debug fallback (unstable)"
+              echo "- **mode:** debug-fallback"
               echo "- **missing:**$missing"
-              echo "- **install:** uninstall previous package first"
             } >> "$GITHUB_STEP_SUMMARY"
             if [ "${REQUIRE_STABLE}" = "true" ]; then
-              echo "::error title=Stable signing required::workflow_dispatch asked for stable signing but secrets are missing"
+              echo "::error title=Stable signing required::Set ANDROID_KEYSTORE_* secrets"
               exit 1
             fi
             exit 0
@@ -194,18 +185,15 @@ jobs:
           chmod 600 android/app/release.jks
           if ! keytool -list -keystore android/app/release.jks \
                  -storepass "${STORE_PASSWORD}" >/dev/null 2>&1; then
-            echo "❌ ANDROID_KEYSTORE_B64 decoded but the keystore will not open." >&2
-            echo "   Check the base64 (base64 -w0) and ANDROID_KEYSTORE_PASSWORD." >&2
+            echo "ANDROID_KEYSTORE_B64 decoded but keystore will not open" >&2
             exit 1
           fi
           umask 077
-          # storeFile is relative to android/ (rootProject.file in Gradle)
           printf 'storePassword=%s\nkeyPassword=%s\nkeyAlias=%s\nstoreFile=app/release.jks\n' \
             "${STORE_PASSWORD}" "${KEY_PASSWORD}" "${KEY_ALIAS}" > android/key.properties
           chmod 600 android/key.properties
           echo "UNSTABLE_SIGNING=0" >> "$GITHUB_ENV"
           echo "SIGNING_MODE=release-stable" >> "$GITHUB_ENV"
-
           CERT_INFO=$(keytool -list -v -keystore android/app/release.jks \
             -storepass "${STORE_PASSWORD}" -alias "${KEY_ALIAS}" 2>/dev/null || true)
           echo "Signing with fixed release keystore (alias=${KEY_ALIAS}):"
@@ -213,11 +201,9 @@ jobs:
           SHA256=$(echo "$CERT_INFO" | awk -F'SHA256: ' '/SHA256:/{print $2; exit}' | tr -d ' ')
           {
             echo "## APK signing"
-            echo "- **mode:** release-stable (same cert every CI run)"
+            echo "- **mode:** release-stable"
             echo "- **alias:** \`${KEY_ALIAS}\`"
             echo "- **SHA-256:** \`${SHA256:-unknown}\`"
-            echo "- **key.properties:** written (not uploaded as artifact)"
-            echo "- **install:** \`adb install -r\` works across runs with this cert"
           } >> "$GITHUB_STEP_SUMMARY"
 
 
@@ -263,23 +249,19 @@ jobs:
             fi
           done
           if [ -n "$APKSIGNER" ]; then
-            echo "--- apksigner certificates ---"
             "$APKSIGNER" verify --print-certs "$APK" 2>&1 | tee /tmp/apk_certs.txt || true
             {
               echo "### Staged APK cert"
               echo '```'
               head -40 /tmp/apk_certs.txt
               echo '```'
-              echo "- **SIGNING_MODE env:** ${SIGNING_MODE:-unset}"
-              echo "- **UNSTABLE_SIGNING:** ${UNSTABLE_SIGNING:-unset}"
+              echo "- **SIGNING_MODE:** ${SIGNING_MODE:-unset}"
             } >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo "apksigner not found for cert print (verify step still runs later)"
           fi
           if [ "${UNSTABLE_SIGNING:-0}" = "1" ]; then
-            echo "::warning title=Test APK is debug-signed::Uninstall previous package before installing this artifact"
+            echo "::warning title=Test APK is debug-signed::Uninstall previous package before installing"
           else
-            echo "✅ Stable release signature — upgrades with adb install -r are expected to work"
+            echo "Stable release signature OK"
           fi
 
 
