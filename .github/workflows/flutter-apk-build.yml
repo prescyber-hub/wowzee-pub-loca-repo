@@ -1,0 +1,519 @@
+name: Flutter APK Build
+
+on:
+  push:
+    branches:
+      - '**'
+  workflow_dispatch:
+    inputs:
+      require_stable_signing:
+        description: 'Fail the run if ANDROID_KEYSTORE_* secrets are missing (no debug fallback)'
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # Pins every source-checkable fix for "App not installed as package
+      # appears to be invalid" (six causes so far, see docs/sprint-burst_*).
+      # Fails in seconds, before a 15-minute build.
+      - name: Guard — APK install invariants
+        run: |
+          chmod +x scripts/ci/check-apk-share.sh
+          ./scripts/ci/check-apk-share.sh
+
+      # ubuntu-latest images ship with .NET, Android NDK, and other SDKs.
+      # A universal release plus Gradle 8.14's executionHistory fills the
+      # disk mid-assembleRelease (seen as "No space left on device" on
+      # :sqflite_android:bundleLibRuntimeToJarRelease).
+      - name: Free disk space
+        run: |
+          # Keep Android NDK: deleting it forces sdkmanager to re-fetch NDK
+          # 28.2.x which has been failing with "ZipFile unknown archive".
+          sudo rm -rf /usr/share/dotnet \
+            /opt/ghc /usr/local/share/boost \
+            /usr/local/share/powershell \
+            /usr/local/share/chromium \
+            /opt/hostedtoolcache/CodeQL \
+            /opt/hostedtoolcache/go \
+            /usr/local/share/vcpkg
+          if [ -d /usr/local/lib/android/sdk/ndk ]; then
+            cd /usr/local/lib/android/sdk/ndk
+            ls -1 | sort -V | head -n -1 | while read -r old; do
+              sudo rm -rf "$old"
+            done
+            echo "Remaining NDK(s):" && ls -la
+          fi
+          sudo apt-get clean
+          df -h
+
+      - name: Ensure Android NDK
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          echo "SDK=$SDK"
+          if ls -d "$SDK/ndk"/*/ >/dev/null 2>&1; then
+            echo "Using preinstalled NDK"
+            ls -la "$SDK/ndk"
+            exit 0
+          fi
+          SM="$SDK/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SM" ]; then
+            SM="$(find "$SDK/cmdline-tools" -name sdkmanager -type f 2>/dev/null | head -1 || true)"
+          fi
+          if [ -z "${SM:-}" ] || [ ! -x "$SM" ]; then
+            echo "sdkmanager not found and no NDK present"
+            exit 1
+          fi
+          for ver in 27.0.12077973 26.3.11579264 28.0.13004108; do
+            echo "Installing ndk;$ver ..."
+            if yes | "$SM" --sdk_root="$SDK" "ndk;$ver"; then
+              echo "Installed ndk;$ver"
+              ls -la "$SDK/ndk"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "All NDK install attempts failed"
+          exit 1
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          # Pinned 2026-10-14: this was unpinned ("channel: stable" with no
+          # version), so every CI run could silently resolve a different
+          # Flutter/Dart/AGP/NDK toolchain with no code change behind it —
+          # including possible changes to compileSdk/targetSdk/ndkVersion
+          # (all read from `flutter.*` in build.gradle.kts) and to default
+          # native-library zip alignment, between builds that otherwise
+          # look identical. Pinning removes that drift as a variable while
+          # we track down "package appears to be invalid" on fresh installs.
+          flutter-version: '3.47.7'
+
+      # ---------- Auto-fix remaining item 1 ----------
+      - name: Ensure clean ABI filters
+        run: |
+          chmod +x scripts/ci/ensure-clean-abi.sh
+          ./scripts/ci/ensure-clean-abi.sh
+
+      - name: Get dependencies
+        run: flutter pub get
+
+
+      - name: Seed libtorrent prebuilts from prior green APK
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          chmod +x scripts/ci/seed-libtorrent-prebuilts.sh
+          ./scripts/ci/seed-libtorrent-prebuilts.sh
+
+      # ---------- Stable release signing (same cert every CI run) ----------
+      # Without a fixed keystore, each runner mints a random debug key → Samsung
+      # reports "App not installed as package appears to be invalid" on upgrade.
+      #
+      # The keystore used to be committed as android/app/ci-upload.jks with its
+      # passwords written out in this file. That put the app signing key, and
+      # the passwords protecting it, in the repo: anyone with read access could
+      # sign a build that installs as a silent in-place update over Wowzee,
+      # which is exactly the trust the /share sideload path rests on. Both are
+      # now secrets, and the key itself has been rotated.
+      #
+      # Required repo secrets:
+      #   ANDROID_KEYSTORE_B64      base64 of the .jks  (base64 -w0 wowzee-release.jks)
+      #   ANDROID_KEYSTORE_PASSWORD store password
+      #   ANDROID_KEY_PASSWORD      key password
+      #   ANDROID_KEY_ALIAS         key alias (wowzee_release)
+      - name: Ensure CI signing keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          REQUIRE_STABLE: ${{ github.event_name == 'workflow_dispatch' && inputs.require_stable_signing || false }}
+        run: |
+          set -uo pipefail
+          # Stable release signing for clean installs (Play Protect / upgrade path).
+          # Secrets (repo → Settings → Secrets and variables → Actions):
+          #   ANDROID_KEYSTORE_B64      base64 -w0 upload-keystore.jks
+          #   ANDROID_KEYSTORE_PASSWORD store password
+          #   ANDROID_KEY_PASSWORD      key password
+          #   ANDROID_KEY_ALIAS         e.g. loca_upload or wowzee_release
+          #
+          # Writes android/key.properties + android/app/release.jks so
+          # android/app/build.gradle.kts hasReleaseKeystore == true (release
+          # signingConfig, v1+v2). Same cert every run → uninstall-once then
+          # upgrade-friendly test APKs without disabling Play Protect.
+          missing=""
+          [ -z "${KEYSTORE_B64}" ] && missing="$missing ANDROID_KEYSTORE_B64"
+          [ -z "${STORE_PASSWORD}" ] && missing="$missing ANDROID_KEYSTORE_PASSWORD"
+          [ -z "${KEY_PASSWORD}" ] && missing="$missing ANDROID_KEY_PASSWORD"
+          [ -z "${KEY_ALIAS}" ] && missing="$missing ANDROID_KEY_ALIAS"
+
+          if [ -n "$missing" ]; then
+            {
+              echo "::warning title=Unstable signing::Missing secrets — APK will use a throwaway debug key"
+              echo "⚠️  Missing signing secrets:$missing"
+              echo "    This APK is TEST-ONLY: uninstall existing package before install;"
+              echo "    in-place upgrades will fail (INSTALL_FAILED_UPDATE_INCOMPATIBLE)."
+              echo "    Set the four ANDROID_KEYSTORE_* secrets for stable release signing."
+            } >&2
+            echo "UNSTABLE_SIGNING=1" >> "$GITHUB_ENV"
+            echo "SIGNING_MODE=debug-fallback" >> "$GITHUB_ENV"
+            {
+              echo "## APK signing"
+              echo "- **mode:** debug fallback (unstable)"
+              echo "- **missing:**$missing"
+              echo "- **install:** uninstall previous package first"
+            } >> "$GITHUB_STEP_SUMMARY"
+            if [ "${REQUIRE_STABLE}" = "true" ]; then
+              echo "::error title=Stable signing required::workflow_dispatch asked for stable signing but secrets are missing"
+              exit 1
+            fi
+            exit 0
+          fi
+
+          set -e
+          mkdir -p android/app
+          printf '%s' "${KEYSTORE_B64}" | base64 -d > android/app/release.jks
+          chmod 600 android/app/release.jks
+          if ! keytool -list -keystore android/app/release.jks \
+                 -storepass "${STORE_PASSWORD}" >/dev/null 2>&1; then
+            echo "❌ ANDROID_KEYSTORE_B64 decoded but the keystore will not open." >&2
+            echo "   Check the base64 (base64 -w0) and ANDROID_KEYSTORE_PASSWORD." >&2
+            exit 1
+          fi
+          umask 077
+          # storeFile is relative to android/ (rootProject.file in Gradle)
+          printf 'storePassword=%s\nkeyPassword=%s\nkeyAlias=%s\nstoreFile=app/release.jks\n' \
+            "${STORE_PASSWORD}" "${KEY_PASSWORD}" "${KEY_ALIAS}" > android/key.properties
+          chmod 600 android/key.properties
+          echo "UNSTABLE_SIGNING=0" >> "$GITHUB_ENV"
+          echo "SIGNING_MODE=release-stable" >> "$GITHUB_ENV"
+
+          CERT_INFO=$(keytool -list -v -keystore android/app/release.jks \
+            -storepass "${STORE_PASSWORD}" -alias "${KEY_ALIAS}" 2>/dev/null || true)
+          echo "Signing with fixed release keystore (alias=${KEY_ALIAS}):"
+          echo "$CERT_INFO" | grep -E 'Alias name|SHA1:|SHA256:|Valid from' || true
+          SHA256=$(echo "$CERT_INFO" | awk -F'SHA256: ' '/SHA256:/{print $2; exit}' | tr -d ' ')
+          {
+            echo "## APK signing"
+            echo "- **mode:** release-stable (same cert every CI run)"
+            echo "- **alias:** \`${KEY_ALIAS}\`"
+            echo "- **SHA-256:** \`${SHA256:-unknown}\`"
+            echo "- **key.properties:** written (not uploaded as artifact)"
+            echo "- **install:** \`adb install -r\` works across runs with this cert"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+
+      - name: Build APK (universal release)
+        run: flutter build apk --release --build-number=${{ github.run_number }} --build-name=1.0.${{ github.run_number }}
+
+
+      - name: Compute safe branch slug
+        id: slug
+        run: |
+          echo "value=$(echo '${{ github.ref_name }}' | tr '/' '-')" >> "$GITHUB_OUTPUT"
+
+      - name: Stage universal APK
+        run: |
+          mkdir -p dist
+          UNIVERSAL_SRC="build/app/outputs/flutter-apk/app-release.apk"
+          UNIVERSAL_DST="dist/wowza-build${{ github.run_number }}-${{ steps.slug.outputs.value }}.apk"
+          cp "$UNIVERSAL_SRC" "$UNIVERSAL_DST"
+          echo "UNIVERSAL_DST=$UNIVERSAL_DST" >> $GITHUB_ENV
+          ls -lh "$UNIVERSAL_DST"
+          # Fingerprint of the exact bytes apksigner verifies below. A copy
+          # whose sha256 differs was altered after CI -- the installer reports
+          # that as INSTALL_PARSE_FAILED_NO_CERTIFICATES ("v2 digest of
+          # contents did not verify"), i.e. "package appears to be invalid".
+          sha256sum "$UNIVERSAL_DST" | tee "$UNIVERSAL_DST.sha256"
+          echo "APK_SHA256=$(cut -d' ' -f1 "$UNIVERSAL_DST.sha256")" >> $GITHUB_ENV
+          echo "APK_BYTES=$(stat -c%s "$UNIVERSAL_DST")" >> $GITHUB_ENV
+
+      # Handed to the install-smoke job below.
+      - name: Report signing on staged APK
+        env:
+          UNSTABLE_SIGNING: ${{ env.UNSTABLE_SIGNING }}
+          SIGNING_MODE: ${{ env.SIGNING_MODE }}
+        run: |
+          set -euo pipefail
+          APK=$(ls dist/*.apk | head -1)
+          echo "Staged APK: $APK ($(wc -c < "$APK") bytes)"
+          APKSIGNER=""
+          for sdk_root in "${ANDROID_HOME:-}" "${ANDROID_SDK_ROOT:-}"; do
+            if [ -n "$sdk_root" ] && [ -d "$sdk_root/build-tools" ]; then
+              found=$(find "$sdk_root/build-tools" -name apksigner 2>/dev/null | sort -V | tail -1 || true)
+              [ -n "$found" ] && APKSIGNER="$found" && break
+            fi
+          done
+          if [ -n "$APKSIGNER" ]; then
+            echo "--- apksigner certificates ---"
+            "$APKSIGNER" verify --print-certs "$APK" 2>&1 | tee /tmp/apk_certs.txt || true
+            {
+              echo "### Staged APK cert"
+              echo '```'
+              head -40 /tmp/apk_certs.txt
+              echo '```'
+              echo "- **SIGNING_MODE env:** ${SIGNING_MODE:-unset}"
+              echo "- **UNSTABLE_SIGNING:** ${UNSTABLE_SIGNING:-unset}"
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "apksigner not found for cert print (verify step still runs later)"
+          fi
+          if [ "${UNSTABLE_SIGNING:-0}" = "1" ]; then
+            echo "::warning title=Test APK is debug-signed::Uninstall previous package before installing this artifact"
+          else
+            echo "✅ Stable release signature — upgrades with adb install -r are expected to work"
+          fi
+
+
+      - name: Keep APK for the install test
+        uses: actions/upload-artifact@v4
+        with:
+          name: apk-universal
+          path: ${{ env.UNIVERSAL_DST }}
+          retention-days: 3
+
+      # ---------- CI guard (today’s acceptance criteria) ----------
+      - name: Verify APK integrity
+        run: |
+          set -euo pipefail
+
+          check_apk() {
+            local apk="$1"
+            local label="$2"
+            echo "=== Checking $label: $apk ==="
+            unzip -l "$apk" > /tmp/apk_list.txt
+
+            for abi in arm64-v8a armeabi-v7a x86_64; do
+              if ! grep -q "lib/$abi/libflutter.so" /tmp/apk_list.txt; then
+                echo "❌ $label missing lib/$abi/libflutter.so"
+                exit 1
+              fi
+              if ! grep -q "lib/$abi/libapp.so" /tmp/apk_list.txt; then
+                echo "❌ $label missing lib/$abi/libapp.so"
+                exit 1
+              fi
+              echo "  ✅ $abi has libflutter.so + libapp.so"
+            done
+
+            if grep -q "lib/x86/" /tmp/apk_list.txt; then
+              echo "❌ $label still contains a lib/x86/ folder"
+              echo "   → ensure-clean-abi.sh should have prevented this"
+              exit 1
+            fi
+            echo "  ✅ no lib/x86/ present"
+
+            # Prefer apksigner (v1/v2/v3). META-INF/*.RSA is only v1 — modern AGP
+            # may omit v1, so do not fail on META-INF alone.
+            #
+            # NOTE: this previously only checked $ANDROID_HOME (not
+            # $ANDROID_SDK_ROOT, which is what GitHub-hosted runners actually
+            # export) and, when apksigner wasn't found, silently "passed" on
+            # a META-INF/*.RSA file existing (true for every build since v1
+            # signing is on) or raw APK size. Neither of those validates the
+            # v2/v3 signing block that real devices check strictly at install
+            # time — so a build could clear this step with a broken v2/v3
+            # block (bad zip alignment, a packaging() merge touching the
+            # signed zip, an NDK/AGP toolchain drift from the unpinned
+            # `channel: stable` Flutter action) and only fail as "package
+            # appears to be invalid" on an actual phone, never in CI.
+            APKSIGNER=""
+            if command -v apksigner >/dev/null 2>&1; then
+              APKSIGNER="apksigner"
+            else
+              for sdk_root in "${ANDROID_HOME:-}" "${ANDROID_SDK_ROOT:-}"; do
+                if [ -n "$sdk_root" ] && [ -d "$sdk_root/build-tools" ]; then
+                  found=$(find "$sdk_root/build-tools" -name apksigner 2>/dev/null | sort -V | tail -1 || true)
+                  if [ -n "$found" ]; then
+                    APKSIGNER="$found"
+                    break
+                  fi
+                fi
+              done
+            fi
+            if [ -z "$APKSIGNER" ]; then
+              echo "❌ apksigner not found (checked PATH, \$ANDROID_HOME, \$ANDROID_SDK_ROOT)"
+              echo "   Refusing to rubber-stamp signing with a weak fallback — a broken"
+              echo "   v2/v3 signing block must fail here, not on a real device."
+              exit 1
+            fi
+            "$APKSIGNER" verify --verbose "$apk" || {
+              echo "❌ $label failed apksigner verify ($APKSIGNER)"
+              exit 1
+            }
+            echo "  ✅ apksigner verify OK ($APKSIGNER)"
+
+            # apksigner proves the signature, not that a device will install
+            # the zip. Two install-time checks it skips:
+            #  - zipalign -c -p: uncompressed native libs must be page-aligned,
+            #    or the installer fails with INSTALL_FAILED_INVALID_APK
+            #    ("package appears to be invalid").
+            #  - aapt2 dump badging: a full manifest parse, the same class of
+            #    failure as INSTALL_PARSE_FAILED_*; also asserts versionCode is
+            #    this run number (a lower one is refused as a downgrade, which
+            #    Samsung words as "invalid" too).
+            BT_DIR="$(dirname "$APKSIGNER")"
+            ZIPALIGN="$(command -v zipalign || true)"; [ -n "$ZIPALIGN" ] || ZIPALIGN="$BT_DIR/zipalign"
+            AAPT2="$(command -v aapt2 || true)"; [ -n "$AAPT2" ] || AAPT2="$BT_DIR/aapt2"
+            if [ ! -x "$ZIPALIGN" ] || [ ! -x "$AAPT2" ]; then
+              echo "❌ zipalign/aapt2 not found next to $APKSIGNER"
+              exit 1
+            fi
+            "$ZIPALIGN" -c -p 4 "$apk" || {
+              echo "❌ $label fails zipalign -c -p 4 (misaligned native libs → INSTALL_FAILED_INVALID_APK)"
+              "$ZIPALIGN" -c -v -p 4 "$apk" | grep -v '(OK' | tail -20 || true
+              exit 1
+            }
+            echo "  ✅ zipalign -c -p 4 OK"
+            "$AAPT2" dump badging "$apk" > /tmp/badging.txt || {
+              echo "❌ $label: aapt2 dump badging failed (manifest does not parse)"
+              exit 1
+            }
+            grep -E "^package:|sdkVersion|targetSdkVersion|native-code" /tmp/badging.txt
+            VC=$(sed -nE "s/^package:.* versionCode='([0-9]+)'.*/\1/p" /tmp/badging.txt)
+            if [ "$VC" != "${{ github.run_number }}" ]; then
+              echo "❌ $label versionCode=$VC, expected ${{ github.run_number }}"
+              exit 1
+            fi
+            echo "  ✅ manifest parses; versionCode=$VC"
+            echo
+          }
+
+          check_apk "$UNIVERSAL_DST" "universal"
+          echo "✅ All integrity checks passed"
+
+      - name: Determine if latest release
+        id: release_status
+        run: |
+          if [ "${{ github.ref_name }}" = "main" ]; then
+            echo "is_latest=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "is_latest=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Publish as GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: "Build #${{ github.run_number }} (${{ github.ref_name }})"
+          body: |
+            **Branch:** ${{ github.ref_name }}
+            **Commit:** ${{ github.sha }}
+            **Run:** ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+            ### Artifacts
+            - Main (arm + arm64 + x86_64): `wowza-build${{ github.run_number }}-${{ steps.slug.outputs.value }}.apk`
+            - Size: `${{ env.APK_BYTES }}` bytes
+            - SHA-256: `${{ env.APK_SHA256 }}`
+
+            Check a downloaded copy before installing: `sha256sum <file>` must
+            match the line above. If it doesn't, the copy was damaged after CI
+            and Android will reject it as "package appears to be invalid".
+          files: |
+            dist/wowza-build${{ github.run_number }}-${{ steps.slug.outputs.value }}.apk
+            dist/wowza-build${{ github.run_number }}-${{ steps.slug.outputs.value }}.apk.sha256
+          make_latest: ${{ steps.release_status.outputs.is_latest }}
+
+      # ---------- Publish the update to phones (Supabase Storage) ----------
+      # The phone app polls catalog/apps/latest.json in the public `wowzee-bot`
+      # bucket -- no device id, no registration, nothing stored per device.
+      # The APK goes up in <=45 MiB parts (Supabase Free caps files at 50 MB),
+      # each verified, and latest.json is written last. Replaces the old
+      # chainz2 /admin/upload-apk + toggle-update steps (per-device update
+      # rows, APK served from chainz2).
+      #
+      # Secrets keep their old e2 names; set them to Supabase's S3 values:
+      #   E2_ENDPOINT  https://<ref>.storage.supabase.co/storage/v1/s3
+      #   E2_ACCESS_KEY / E2_SECRET  Supabase S3 access key pair
+      #   E2_BUCKET    wowzee-bot      E2_REGION  eu-west-1
+      #
+      # The two CREDENTIAL fallbacks that used to sit here are gone. They were
+      # live Supabase S3 keys with full bucket rights -- list, overwrite and
+      # delete client_device.json -- sitting in plaintext in a tracked file,
+      # in a repo whose history also carried the app signing key. "Private
+      # repo" was never the boundary: Actions logs, every clone and every
+      # collaborator see them, and deleting the text revokes nothing.
+      #
+      # Only the non-secret values keep a default, so a fresh clone still
+      # builds. E2_ACCESS_KEY and E2_SECRET must come from repo secrets; if
+      # they are absent the publish step warns and skips rather than falling
+      # back to a published key.
+      - name: Publish update (Supabase Storage, parts + latest.json)
+        if: github.ref == 'refs/heads/main'
+        env:
+          E2_ENDPOINT: ${{ secrets.E2_ENDPOINT || 'https://sfdqredcxqirjlrtskml.storage.supabase.co/storage/v1/s3' }}
+          E2_ACCESS_KEY: ${{ secrets.E2_ACCESS_KEY }}
+          E2_SECRET: ${{ secrets.E2_SECRET }}
+          E2_BUCKET: ${{ secrets.E2_BUCKET || 'wowzee-bot' }}
+          E2_REGION: ${{ secrets.E2_REGION || 'eu-west-1' }}
+          E2_PUBLIC_BASE: ${{ secrets.E2_PUBLIC_BASE || 'https://sfdqredcxqirjlrtskml.supabase.co/storage/v1/object/public/wowzee-bot' }}
+          DEV_PEG: ${{ secrets.E2_SECRET == '' }}
+        run: |
+          set -euo pipefail
+          if [ "${DEV_PEG:-false}" = "true" ]; then
+            echo "::warning title=DEV-PEG::Publishing with the dev Supabase keys wired in the workflow -- move them to repo secrets before production release"
+          fi
+          if [ -z "${E2_ACCESS_KEY:-}" ] || [ -z "${E2_SECRET:-}" ] || [ -z "${E2_BUCKET:-}" ] || [ -z "${E2_ENDPOINT:-}" ]; then
+            echo "::warning title=Update not published::E2_* secrets not set -- phones will not see this build"
+            exit 0
+          fi
+          pip install --quiet 'boto3==1.35.36'
+          python3 scripts/ci/upload_apk_e2.py "$UNIVERSAL_DST" "${{ github.run_number }}" "1.0.${{ github.run_number }}" "${{ github.sha }}"
+
+  # ---------- Install smoke test (the real device-side check) ----------
+  # Five sprints of "package appears to be invalid" were fixed from guesses,
+  # because nobody ever had the installer's actual INSTALL_* code. This job
+  # installs every build on a clean Android 14 emulator and reports that code
+  # (as an annotation on the run) when it fails. Runs after the build job, so
+  # a failure marks the run red without holding back the release.
+  install-smoke:
+    name: Install on clean emulator
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Fetch APK
+        uses: actions/download-artifact@v4
+        with:
+          name: apk-universal
+          path: apk
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Install APK on emulator (API 34)
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          # Plain AOSP image boots much faster than google_apis, and the
+          # install check needs nothing Google. Build 300's run died at
+          # 11m39s, just past the action's default 600s boot timeout.
+          target: default
+          emulator-boot-timeout: 1200
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
+          script: bash scripts/ci/emulator-install-smoke.sh apk
