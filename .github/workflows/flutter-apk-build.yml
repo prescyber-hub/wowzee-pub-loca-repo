@@ -181,27 +181,100 @@ jobs:
 
           set -e
           mkdir -p android/app
-          printf '%s' "${KEYSTORE_B64}" | base64 -d > android/app/release.jks
-          chmod 600 android/app/release.jks
-          if ! keytool -list -keystore android/app/release.jks \
-                 -storepass "${STORE_PASSWORD}" >/dev/null 2>&1; then
-            echo "ANDROID_KEYSTORE_B64 decoded but keystore will not open" >&2
+          KS=android/app/release.jks
+
+          # Normalize secret: strip whitespace/newlines; support standard base64.
+          # (GitHub UI paste often inserts newlines; base64 -d is strict on some distros.)
+          CLEAN_B64=$(printf '%s' "${KEYSTORE_B64}" | tr -d ' \n\r\t')
+          if ! printf '%s' "${CLEAN_B64}" | base64 -d > "$KS" 2>/tmp/b64.err; then
+            echo "base64 decode failed:" >&2
+            cat /tmp/b64.err >&2 || true
+            echo "B64 length (raw)=${#KEYSTORE_B64} cleaned=${#CLEAN_B64}" >&2
             exit 1
           fi
+          chmod 600 "$KS"
+          echo "Keystore bytes: $(wc -c < "$KS")"
+          # Magic: JKS ~ 0xFEEDFEED, PKCS12 ~ 0x30 (ASN.1)
+          xxd -l 16 "$KS" || true
+
+          open_ks() {
+            local pass="$1"
+            keytool -list -keystore "$KS" -storepass "$pass" -storetype JKS 2>/tmp/kt_jks.err && return 0
+            keytool -list -keystore "$KS" -storepass "$pass" -storetype PKCS12 2>/tmp/kt_p12.err && return 0
+            return 1
+          }
+
+          STORETYPE=JKS
+          if open_ks "${STORE_PASSWORD}"; then
+            if keytool -list -keystore "$KS" -storepass "${STORE_PASSWORD}" -storetype JKS >/dev/null 2>&1; then
+              STORETYPE=JKS
+            else
+              STORETYPE=PKCS12
+            fi
+          elif [ -n "${KEY_PASSWORD}" ] && [ "${KEY_PASSWORD}" != "${STORE_PASSWORD}" ] && open_ks "${KEY_PASSWORD}"; then
+            echo "WARNING: store opened with KEY_PASSWORD not STORE_PASSWORD — check secrets" >&2
+            STORE_PASSWORD="${KEY_PASSWORD}"
+            if keytool -list -keystore "$KS" -storepass "${STORE_PASSWORD}" -storetype JKS >/dev/null 2>&1; then
+              STORETYPE=JKS
+            else
+              STORETYPE=PKCS12
+            fi
+          else
+            echo "ANDROID_KEYSTORE_B64 decoded but keystore will not open" >&2
+            echo "Tried store types JKS and PKCS12 with STORE_PASSWORD (and KEY_PASSWORD if different)." >&2
+            echo "keytool (JKS) stderr:" >&2
+            cat /tmp/kt_jks.err 2>/dev/null || true
+            echo "keytool (PKCS12) stderr:" >&2
+            cat /tmp/kt_p12.err 2>/dev/null || true
+            echo "Common fixes:" >&2
+            echo "  1) Copy working ANDROID_KEYSTORE_* secrets from the old loca_v6 repo, OR" >&2
+            echo "  2) Regenerate locally and update all four secrets together, OR" >&2
+            echo "  3) Delete the four secrets on this repo to restore debug-signing fallback (same as pre-secret CI)." >&2
+            if [ "${REQUIRE_STABLE}" = "true" ]; then
+              echo "::error title=Stable signing required::Keystore present but password/format invalid"
+              exit 1
+            fi
+            # Test repos: do not block the APK — match old loca_v6 behaviour (debug fallback).
+            echo "::warning title=Unstable signing::Invalid keystore secrets — falling back to debug key (fresh install only)"
+            rm -f "$KS" android/key.properties
+            echo "UNSTABLE_SIGNING=1" >> "$GITHUB_ENV"
+            echo "SIGNING_MODE=debug-fallback" >> "$GITHUB_ENV"
+            {
+              echo "## APK signing"
+              echo "- **mode:** debug-fallback (keystore secret present but would not open)"
+              echo "- **install:** uninstall previous package before installing this APK"
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          # Confirm alias exists
+          if ! keytool -list -keystore "$KS" -storepass "${STORE_PASSWORD}" -storetype "${STORETYPE}" \
+                -alias "${KEY_ALIAS}" >/dev/null 2>&1; then
+            echo "Alias '${KEY_ALIAS}' not found in keystore. Available aliases:" >&2
+            keytool -list -keystore "$KS" -storepass "${STORE_PASSWORD}" -storetype "${STORETYPE}" 2>&1 || true
+            exit 1
+          fi
+
           umask 077
-          printf 'storePassword=%s\nkeyPassword=%s\nkeyAlias=%s\nstoreFile=app/release.jks\n' \
-            "${STORE_PASSWORD}" "${KEY_PASSWORD}" "${KEY_ALIAS}" > android/key.properties
+          # Gradle rootProject.file() is android/; storeFile relative to that.
+          {
+            printf 'storePassword=%s\n' "${STORE_PASSWORD}"
+            printf 'keyPassword=%s\n' "${KEY_PASSWORD}"
+            printf 'keyAlias=%s\n' "${KEY_ALIAS}"
+            printf 'storeFile=app/release.jks\n'
+          } > android/key.properties
           chmod 600 android/key.properties
           echo "UNSTABLE_SIGNING=0" >> "$GITHUB_ENV"
           echo "SIGNING_MODE=release-stable" >> "$GITHUB_ENV"
-          CERT_INFO=$(keytool -list -v -keystore android/app/release.jks \
-            -storepass "${STORE_PASSWORD}" -alias "${KEY_ALIAS}" 2>/dev/null || true)
-          echo "Signing with fixed release keystore (alias=${KEY_ALIAS}):"
+          CERT_INFO=$(keytool -list -v -keystore "$KS" -storepass "${STORE_PASSWORD}" \
+            -storetype "${STORETYPE}" -alias "${KEY_ALIAS}" 2>/dev/null || true)
+          echo "Signing with fixed release keystore (alias=${KEY_ALIAS}, type=${STORETYPE}):"
           echo "$CERT_INFO" | grep -E 'Alias name|SHA1:|SHA256:|Valid from' || true
           SHA256=$(echo "$CERT_INFO" | awk -F'SHA256: ' '/SHA256:/{print $2; exit}' | tr -d ' ')
           {
             echo "## APK signing"
             echo "- **mode:** release-stable"
+            echo "- **storetype:** ${STORETYPE}"
             echo "- **alias:** \`${KEY_ALIAS}\`"
             echo "- **SHA-256:** \`${SHA256:-unknown}\`"
           } >> "$GITHUB_STEP_SUMMARY"
