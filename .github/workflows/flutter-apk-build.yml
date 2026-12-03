@@ -118,7 +118,7 @@ jobs:
       - name: Seed libtorrent prebuilts from prior green APK
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_REPOSITORY: ${{ github.repository || 'prescyber-hub/wowzee-pub-loca-repo' }}
         run: |
           chmod +x scripts/ci/seed-libtorrent-prebuilts.sh
           ./scripts/ci/seed-libtorrent-prebuilts.sh

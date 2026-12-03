@@ -20,7 +20,7 @@ if [ -f "${PKG}/prebuilt/android/arm64-v8a/liblibtorrent_flutter.so" ]; then
   exit 0
 fi
 
-REPO="${GITHUB_REPOSITORY:?GITHUB_REPOSITORY required}"
+REPO="${GITHUB_REPOSITORY:-prescyber-hub/wowzee-pub-loca-repo}"
 TOKEN="${GH_TOKEN:-${GITHUB_TOKEN:-}}"
 if [ -z "${TOKEN}" ]; then
   echo "GH_TOKEN / GITHUB_TOKEN required to download release APK"
