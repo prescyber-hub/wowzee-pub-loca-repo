@@ -38,7 +38,7 @@ releases = json.load(sys.stdin)
 for r in releases:
     for a in r.get("assets") or []:
         n = a.get("name") or ""
-        if n.endswith(".apk") and "x86_64" not in n and "x64" not in n.lower():
+        if n.endswith(".apk"):
             print(a["url"])
             raise SystemExit(0)
 raise SystemExit(1)
