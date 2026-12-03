@@ -119,12 +119,28 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
-          # Soft bootstrap: first run has no releases yet; script exits 0.
-          # Set STRICT_LIBTORRENT_SEED=1 only when a prior APK release must exist.
-          STRICT_LIBTORRENT_SEED: "0"
+          # Optional: direct URL to a known-good universal APK (old loca_v6
+          # release, Actions artifact, or Storj). Needed on a new repo with
+          # zero GitHub Releases — upstream plugin zips 404 and CMake fails.
+          LIBTORRENT_SEED_APK_URL: ${{ secrets.LIBTORRENT_SEED_APK_URL }}
+          # Fail the job if prebuilts missing (avoids 6min CMake death).
+          STRICT_LIBTORRENT_SEED: "1"
         run: |
           chmod +x scripts/ci/seed-libtorrent-prebuilts.sh
           ./scripts/ci/seed-libtorrent-prebuilts.sh
+
+      - name: Verify libtorrent prebuilts present
+        run: |
+          set -euo pipefail
+          VER=$(grep -E 'libtorrent_flutter:' pubspec.yaml | head -1 | sed -E 's/.*\^?([0-9]+\.[0-9]+\.[0-9]+).*/\1/')
+          PKG=$(find "${HOME}/.pub-cache" -type d -path "*libtorrent_flutter-${VER}" | head -1)
+          SO="${PKG}/prebuilt/android/arm64-v8a/liblibtorrent_flutter.so"
+          if [ ! -f "$SO" ]; then
+            echo "::error title=libtorrent prebuilts missing::Set secret LIBTORRENT_SEED_APK_URL to a prior green universal APK, or attach an .apk to a GitHub Release on this repo"
+            exit 1
+          fi
+          ls -la "${PKG}/prebuilt/android"/*/liblibtorrent_flutter.so
+          echo "prebuilts OK — Gradle will use jniLibs, not CMake source build"
 
       # ---------- Stable release signing (same cert every CI run) ----------
       # Without a fixed keystore, each runner mints a random debug key → Samsung
