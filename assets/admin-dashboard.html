@@ -1,0 +1,822 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#1976d2">
+    <meta name="description" content="Secure Progressive Web App for Loca V6 System Administration">
+    <title>Loca V6 Admin Dashboard</title>
+
+    <!-- PWA Manifest -->
+    <link rel="manifest" href="/admin-manifest.json">
+
+    <!-- Favicon and Icons -->
+    <link rel="icon" type="image/png" sizes="24x24" href="/24X24.png">
+    <link rel="icon" type="image/png" sizes="48x48" href="/48X48.png">
+    <link rel="apple-touch-icon" href="/192X192.png">
+
+    <!-- Styles -->
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+            color: #333;
+            min-height: 100vh;
+            line-height: 1.6;
+        }
+
+        .header {
+            background: rgba(255, 255, 255, 0.95);
+            padding: 20px;
+            border-radius: 15px;
+            margin-bottom: 30px;
+            text-align: center;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.1);
+        }
+
+        .header h1 {
+            color: #ec5d10;
+            margin: 0;
+            font-size: 2.5em;
+        }
+
+        .header .status {
+            color: #666;
+            margin: 5px 0 0;
+            font-size: 14px;
+        }
+
+        .header h1 {
+            font-size: 1.5rem;
+            font-weight: 600;
+        }
+
+        .header .status {
+            font-size: 0.9rem;
+            opacity: 0.9;
+            margin-top: 0.25rem;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 1rem;
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 1rem;
+            margin-top: 1rem;
+        }
+
+        .card {
+            background: white;
+            border-radius: 8px;
+            padding: 1.5rem;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+
+        .card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 16px rgba(0,0,0,0.15);
+        }
+
+        .card h3 {
+            color: #ec5d10;
+            margin-bottom: 1rem;
+            font-size: 1.2rem;
+        }
+
+        .metric {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 0.75rem 0;
+            border-bottom: 1px solid #eee;
+        }
+
+        .metric:last-child {
+            border-bottom: none;
+        }
+
+        .metric-value {
+            font-size: 1.5rem;
+            font-weight: bold;
+            color: #1976d2;
+        }
+
+        .metric-label {
+            color: #666;
+            font-size: 0.9rem;
+        }
+
+        .status-indicator {
+            display: inline-block;
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            margin-right: 0.5rem;
+        }
+
+        .status-online {
+            background: #4caf50;
+        }
+
+        .status-offline {
+            background: #f44336;
+        }
+
+        .status-warning {
+            background: #ff9800;
+        }
+
+        .actions {
+            margin-top: 1rem;
+            display: flex;
+            gap: 0.5rem;
+            flex-wrap: wrap;
+        }
+
+        .btn {
+            padding: 0.5rem 1rem;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 0.9rem;
+            transition: background 0.2s;
+            text-decoration: none;
+            display: inline-block;
+        }
+
+        .btn-primary {
+            background: linear-gradient(90deg, #ec5d10, #f28c38);
+            color: white;
+        }
+
+        .btn-primary:hover {
+            background: linear-gradient(90deg, #d54d0a, #e0772a);
+        }
+
+        .btn-secondary {
+            background: #f5f5f5;
+            color: #333;
+            border: 1px solid #ddd;
+        }
+
+        .btn-secondary:hover {
+            background: #eee;
+        }
+
+        .btn-danger {
+            background: #f44336;
+            color: white;
+        }
+
+        .btn-danger:hover {
+            background: #d32f2f;
+        }
+
+        .loading {
+            display: inline-block;
+            width: 16px;
+            height: 16px;
+            border: 2px solid #f3f3f3;
+            border-top: 2px solid #1976d2;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .hidden {
+            display: none;
+        }
+
+        .auth-section {
+            background: white;
+            border-radius: 8px;
+            padding: 2rem;
+            margin: 1rem 0;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+            text-align: center;
+        }
+
+        .qr-container {
+            margin: 2rem 0;
+        }
+
+        .qr-code {
+            max-width: 256px;
+            margin: 0 auto;
+            border: 2px solid #eee;
+            border-radius: 8px;
+        }
+
+        .auth-status {
+            margin-top: 1rem;
+            padding: 1rem;
+            border-radius: 4px;
+        }
+
+        .auth-success {
+            background: #e8f5e8;
+            color: #2e7d32;
+            border: 1px solid #4caf50;
+        }
+
+        .auth-error {
+            background: #ffebee;
+            color: #c62828;
+            border: 1px solid #f44336;
+        }
+
+        .auth-pending {
+            background: #fff3e0;
+            color: #ef6c00;
+            border: 1px solid #ff9800;
+        }
+
+        @media (max-width: 768px) {
+            .grid {
+                grid-template-columns: 1fr;
+            }
+
+            .header h1 {
+                font-size: 1.25rem;
+            }
+
+            .container {
+                padding: 0.5rem;
+            }
+        }
+    </style>
+</head>
+<body>
+    <header class="header">
+        <h1>Loca V6 Admin Dashboard</h1>
+        <div class="status">
+            <span class="status-indicator status-online"></span>
+            Secure Connection Active
+        </div>
+    </header>
+
+    <div class="container">
+        <!-- Authentication Section -->
+        <div id="auth-section" class="auth-section">
+            <h2>🔐 Secure Authentication Required</h2>
+            <p>Scan the QR code below with your admin device to authenticate</p>
+
+            <div class="qr-container">
+                <div id="qr-loading" class="loading"></div>
+                <img id="qr-code" class="qr-code hidden" alt="Authentication QR Code">
+            </div>
+
+            <div id="auth-status" class="auth-status auth-pending">
+                Waiting for authentication...
+            </div>
+
+            <div class="actions">
+                <button id="refresh-qr" class="btn btn-secondary">Refresh QR Code</button>
+                <button id="logout" class="btn btn-danger hidden">Logout</button>
+            </div>
+        </div>
+
+        <!-- Dashboard Content -->
+        <div id="dashboard-content" class="hidden">
+            <div class="grid">
+                <!-- System Health Card -->
+                <div class="card">
+                    <h3>🖥️ System Health</h3>
+                    <div class="metric">
+                        <span class="metric-label">Backend Status</span>
+                        <span class="metric-value" id="backend-status">
+                            <span class="status-indicator status-warning"></span>
+                            Checking...
+                        </span>
+                    </div>
+                    <div class="metric">
+                        <span class="metric-label">QR Server</span>
+                        <span class="metric-value" id="qr-status">
+                            <span class="status-indicator status-warning"></span>
+                            Checking...
+                        </span>
+                    </div>
+                    <div class="metric">
+                        <span class="metric-label">CA Server</span>
+                        <span class="metric-value" id="ca-status">
+                            <span class="status-indicator status-warning"></span>
+                            Checking...
+                        </span>
+                    </div>
+                </div>
+
+                <!-- Pending Transactions Card -->
+                <div class="card">
+                    <h3>📋 Pending Transactions</h3>
+                    <div class="metric">
+                        <span class="metric-label">Total Pending</span>
+                        <span class="metric-value" id="pending-count">-</span>
+                    </div>
+                    <div class="metric">
+                        <span class="metric-label">Awaiting Admin</span>
+                        <span class="metric-value" id="awaiting-admin">-</span>
+                    </div>
+                    <div class="actions">
+                        <a href="/admin/view-pending" class="btn btn-primary">View All</a>
+                        <a href="/admin/view-confirmed" class="btn btn-secondary">Confirmed</a>
+                    </div>
+                </div>
+
+                <!-- Device Management Card -->
+                <div class="card">
+                    <h3>📱 Device Management</h3>
+                    <div class="metric">
+                        <span class="metric-label">Total Devices</span>
+                        <span class="metric-value" id="device-count">-</span>
+                    </div>
+                    <div class="metric">
+                        <span class="metric-label">Active Tweaks</span>
+                        <span class="metric-value" id="active-tweaks">-</span>
+                    </div>
+                    <div class="actions">
+                        <a href="/admin/devices" class="btn btn-primary">Manage Devices</a>
+                        <a href="/admin/active-tweaks" class="btn btn-secondary">View Tweaks</a>
+                    </div>
+                </div>
+
+                <!-- Delivery Tracking Card -->
+                <div class="card">
+                    <h3>🚚 Delivery Operations</h3>
+                    <div class="metric">
+                        <span class="metric-label">Active Deliveries</span>
+                        <span class="metric-value" id="active-deliveries">-</span>
+                    </div>
+                    <div class="metric">
+                        <span class="metric-label">Completed Today</span>
+                        <span class="metric-value" id="completed-deliveries">-</span>
+                    </div>
+                    <div class="actions">
+                        <a href="/admin/deliveries" class="btn btn-primary">Track Deliveries</a>
+                        <button id="generate-nearby" class="btn btn-secondary">Test Location</button>
+                    </div>
+                </div>
+
+                <!-- App Updates Card -->
+                <div class="card">
+                    <h3>📦 App Updates</h3>
+                    <div class="metric">
+                        <span class="metric-label">Latest Version</span>
+                        <span class="metric-value" id="latest-version">-</span>
+                    </div>
+                    <div class="metric">
+                        <span class="metric-label">Updates Available</span>
+                        <span class="metric-value" id="updates-available">-</span>
+                    </div>
+                    <div class="actions">
+                        <a href="/admin/app-updates" class="btn btn-primary">Manage Updates</a>
+                        <a href="/admin/upload-apk" class="btn btn-secondary">Upload APK</a>
+                    </div>
+                </div>
+
+                <!-- System Actions Card -->
+                <div class="card">
+                    <h3>⚙️ System Actions</h3>
+                    <div class="actions">
+                        <button id="reset-state" class="btn btn-danger">Reset System State</button>
+                        <button id="clear-delivered" class="btn btn-secondary">Clear Delivered</button>
+                        <button id="export-data" class="btn btn-secondary">Export Data</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Service Worker Registration -->
+    <script>
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('/admin-sw.js')
+                    .then(registration => {
+                        console.log('SW registered: ', registration);
+                    })
+                    .catch(registrationError => {
+                        console.log('SW registration failed: ', registrationError);
+                    });
+            });
+        }
+    </script>
+
+    <!-- Main Application Script -->
+    <script>
+        class AdminDashboard {
+            constructor() {
+                this.authenticated = false;
+                this.sessionId = null;
+                this.jwtToken = null;
+                this.init();
+            }
+
+            init() {
+                this.bindEvents();
+                this.checkAuthentication();
+                this.startHealthChecks();
+            }
+
+            bindEvents() {
+                document.getElementById('refresh-qr').addEventListener('click', () => this.generateQR());
+                document.getElementById('logout').addEventListener('click', () => this.logout());
+                document.getElementById('reset-state').addEventListener('click', () => this.resetSystemState());
+                document.getElementById('clear-delivered').addEventListener('click', () => this.clearDelivered());
+                document.getElementById('generate-nearby').addEventListener('click', () => this.generateNearbyLocation());
+            }
+
+            async checkAuthentication() {
+                const token = localStorage.getItem('admin_jwt');
+                if (token) {
+                    this.jwtToken = token;
+                    this.authenticated = true;
+                    this.showDashboard();
+                    this.loadDashboardData();
+                } else {
+                    this.showAuthSection();
+                    await this.generateQR();
+                }
+            }
+
+            showAuthSection() {
+                document.getElementById('auth-section').classList.remove('hidden');
+                document.getElementById('dashboard-content').classList.add('hidden');
+            }
+
+            showDashboard() {
+                document.getElementById('auth-section').classList.add('hidden');
+                document.getElementById('dashboard-content').classList.remove('hidden');
+                document.getElementById('logout').classList.remove('hidden');
+            }
+
+            async generateQR() {
+                try {
+                    document.getElementById('qr-loading').classList.remove('hidden');
+                    document.getElementById('qr-code').classList.add('hidden');
+                    document.getElementById('auth-status').className = 'auth-status auth-pending';
+                    document.getElementById('auth-status').textContent = 'Generating QR code...';
+
+                    // Generate device fingerprint
+                    const deviceFingerprint = await this.generateDeviceFingerprint();
+
+                    // Request QR from backend
+                    const response = await fetch('/api/generate-admin-qr', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                        },
+                        body: JSON.stringify({
+                            deviceId: 'admin-device-' + Date.now(),
+                            clientCertFingerprint: deviceFingerprint
+                        })
+                    });
+
+                    // For demo, if QR generation fails, create a mock QR
+                    if (!response.ok) {
+                        console.warn('QR generation failed, using mock QR for demo');
+                        const mockSessionId = 'demo-session-' + Date.now();
+                        const mockData = {
+                            session_id: mockSessionId,
+                            challenge: btoa('demo-challenge'),
+                            timestamp: new Date().toISOString(),
+                            server_url: window.location.origin
+                        };
+
+                        // Mock QR display
+                        const qrContainer = document.getElementById('qr-code');
+                        qrContainer.src = 'data:image/svg+xml;base64,' + btoa(`
+                            <svg width="200" height="200" xmlns="http://www.w3.org/2000/svg">
+                                <rect width="200" height="200" fill="white"/>
+                                <text x="100" y="90" text-anchor="middle" font-family="Arial" font-size="12">DEMO QR</text>
+                                <text x="100" y="110" text-anchor="middle" font-family="Arial" font-size="12">ADMIN ACCESS</text>
+                            </svg>
+                        `);
+                        document.getElementById('qr-loading').classList.add('hidden');
+                        qrContainer.classList.remove('hidden');
+                        document.getElementById('auth-status').className = 'auth-status auth-success';
+                        document.getElementById('auth-status').textContent = 'Demo QR generated. Click to proceed.';
+                        this.sessionId = mockSessionId;
+                        return;
+                    }
+
+                    const data = await response.json();
+                    this.sessionId = data.session_id;
+
+                    // Display QR code
+                    const qrContainer = document.getElementById('qr-code');
+                    qrContainer.src = 'data:image/png;base64,' + data.qr_data;
+                    document.getElementById('qr-loading').classList.add('hidden');
+                    qrContainer.classList.remove('hidden');
+
+                    document.getElementById('auth-status').className = 'auth-status auth-pending';
+                    document.getElementById('auth-status').textContent = 'QR code ready. Scan with your admin device.';
+
+                    // Start polling for authentication
+                    this.pollAuthentication();
+
+                } catch (error) {
+                    console.error('QR generation error:', error);
+                    document.getElementById('qr-loading').classList.add('hidden');
+                    document.getElementById('auth-status').className = 'auth-status auth-error';
+                    document.getElementById('auth-status').textContent = 'Failed to generate QR code. Please try again.';
+                }
+            }
+
+            async pollAuthentication() {
+                if (!this.sessionId) return;
+
+                try {
+                    const response = await fetch(`/api/session/${this.sessionId}`);
+                    const data = await response.json();
+
+                    if (data.authenticated) {
+                        // Get JWT token
+                        const jwtResponse = await fetch('/api/admin-auth/jwt', {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json',
+                            },
+                            body: JSON.stringify({
+                                certificateValidated: true
+                            })
+                        });
+
+                        if (jwtResponse.ok) {
+                            const jwtData = await jwtResponse.json();
+                            this.jwtToken = jwtData.token;
+                            localStorage.setItem('admin_jwt', this.jwtToken);
+                            this.authenticated = true;
+
+                            document.getElementById('auth-status').className = 'auth-status auth-success';
+                            document.getElementById('auth-status').textContent = 'Authentication successful!';
+
+                            setTimeout(() => {
+                                this.showDashboard();
+                                this.loadDashboardData();
+                            }, 1000);
+                        }
+                    } else {
+                        // Continue polling
+                        setTimeout(() => this.pollAuthentication(), 2000);
+                    }
+                } catch (error) {
+                    console.error('Authentication polling failed:', error);
+                    setTimeout(() => this.pollAuthentication(), 5000);
+                }
+            }
+
+            async generateDeviceFingerprint() {
+                const canvas = document.createElement('canvas');
+                const ctx = canvas.getContext('2d');
+                ctx.font = '14px Arial';
+                ctx.fillText('fingerprint', 10, 20);
+
+                const fingerprint = [
+                    navigator.userAgent,
+                    navigator.language,
+                    screen.width + 'x' + screen.height,
+                    new Date().getTimezoneOffset(),
+                    !!window.sessionStorage,
+                    !!window.localStorage,
+                    !!window.indexedDB,
+                    canvas.toDataURL()
+                ].join('|');
+
+                const encoder = new TextEncoder();
+                const data = encoder.encode(fingerprint);
+                const hashBuffer = await crypto.subtle.digest('SHA-256', data);
+                const hashArray = Array.from(new Uint8Array(hashBuffer));
+                return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+            }
+
+            async loadDashboardData() {
+                try {
+                    await Promise.all([
+                        this.loadHealthStatus(),
+                        this.loadPendingCount(),
+                        this.loadDeviceCount(),
+                        this.loadDeliveryStats(),
+                        this.loadAppUpdateInfo()
+                    ]);
+                } catch (error) {
+                    console.error('Failed to load dashboard data:', error);
+                }
+            }
+
+            async loadHealthStatus() {
+                try {
+                    const [backendRes, qrRes, caRes] = await Promise.allSettled([
+                        fetch('/health'),
+                        fetch('https://localhost:8443/health', { mode: 'no-cors' }),
+                        fetch('https://localhost:8444/health', { mode: 'no-cors' })
+                    ]);
+
+                    this.updateStatus('backend-status', backendRes.status === 'fulfilled' && backendRes.value.ok ? 'online' : 'offline');
+                    this.updateStatus('qr-status', qrRes.status === 'fulfilled' && qrRes.value.ok ? 'online' : 'offline');
+                    this.updateStatus('ca-status', caRes.status === 'fulfilled' && caRes.value.ok ? 'online' : 'offline');
+                } catch (error) {
+                    console.error('Health check failed:', error);
+                }
+            }
+
+            async loadPendingCount() {
+                try {
+                    const response = await fetch('/admin/view-pending', {
+                        headers: { 'Authorization': `Bearer ${this.jwtToken}` }
+                    });
+                    if (response.ok) {
+                        const data = await response.json();
+                        document.getElementById('pending-count').textContent = data.count || 0;
+                        document.getElementById('awaiting-admin').textContent =
+                            data.pendings.filter(p => p.deliveryStatus === 'pending_admin').length || 0;
+                    }
+                } catch (error) {
+                    console.error('Failed to load pending count:', error);
+                }
+            }
+
+            async loadDeviceCount() {
+                try {
+                    const response = await fetch('/devices');
+                    if (response.ok) {
+                        const devices = await response.json();
+                        document.getElementById('device-count').textContent = devices.length || 0;
+                    }
+                } catch (error) {
+                    console.error('Failed to load device count:', error);
+                }
+            }
+
+            async loadDeliveryStats() {
+                try {
+                    const response = await fetch('/admin/deliveries', {
+                        headers: { 'Authorization': `Bearer ${this.jwtToken}` }
+                    });
+                    if (response.ok) {
+                        const deliveries = await response.json();
+                        const active = deliveries.filter(d => d.status !== 'complete').length || 0;
+                        const completed = deliveries.filter(d => d.status === 'complete').length || 0;
+
+                        document.getElementById('active-deliveries').textContent = active;
+                        document.getElementById('completed-deliveries').textContent = completed;
+                    }
+                } catch (error) {
+                    console.error('Failed to load delivery stats:', error);
+                }
+            }
+
+            async loadAppUpdateInfo() {
+                try {
+                    const response = await fetch('/admin/app-updates', {
+                        headers: { 'Authorization': `Bearer ${this.jwtToken}` }
+                    });
+                    if (response.ok) {
+                        const data = await response.json();
+                        const activeUpdate = data.updates.find(u => u.active);
+                        document.getElementById('latest-version').textContent = activeUpdate ? activeUpdate.version : 'None';
+                        document.getElementById('updates-available').textContent = data.updates.length || 0;
+                    }
+                } catch (error) {
+                    console.error('Failed to load app update info:', error);
+                }
+            }
+
+            updateStatus(elementId, status) {
+                const element = document.getElementById(elementId);
+                const indicator = element.querySelector('.status-indicator');
+
+                indicator.className = 'status-indicator status-' + status;
+                element.lastChild.textContent = status.charAt(0).toUpperCase() + status.slice(1);
+            }
+
+            startHealthChecks() {
+                setInterval(() => {
+                    this.loadHealthStatus();
+                }, 30000); // Check every 30 seconds
+            }
+
+            async logout() {
+                try {
+                    await fetch('/api/admin-auth/logout', {
+                        method: 'POST',
+                        headers: { 'Authorization': `Bearer ${this.jwtToken}` }
+                    });
+                } catch (error) {
+                    console.error('Logout error:', error);
+                }
+
+                localStorage.removeItem('admin_jwt');
+                this.authenticated = false;
+                this.jwtToken = null;
+                this.showDashboard();
+            }
+
+            async resetSystemState() {
+                if (!confirm('Are you sure you want to reset the system state? This will clear all data.')) {
+                    return;
+                }
+
+                try {
+                    const response = await fetch('/admin/reset-state', {
+                        method: 'POST',
+                        headers: { 'Authorization': `Bearer ${this.jwtToken}` }
+                    });
+
+                    if (response.ok) {
+                        alert('System state reset successfully');
+                        this.loadDashboardData();
+                    } else {
+                        alert('Failed to reset system state');
+                    }
+                } catch (error) {
+                    console.error('Reset failed:', error);
+                    alert('Reset failed: ' + error.message);
+                }
+            }
+
+            async clearDelivered() {
+                if (!confirm('Are you sure you want to clear all delivered transactions?')) {
+                    return;
+                }
+
+                try {
+                    const response = await fetch('/admin/clear', {
+                        method: 'POST',
+                        headers: { 'Authorization': `Bearer ${this.jwtToken}` }
+                    });
+
+                    if (response.ok) {
+                        alert('Delivered transactions cleared successfully');
+                        this.loadDashboardData();
+                    } else {
+                        alert('Failed to clear delivered transactions');
+                    }
+                } catch (error) {
+                    console.error('Clear failed:', error);
+                    alert('Clear failed: ' + error.message);
+                }
+            }
+
+            async generateNearbyLocation() {
+                try {
+                    const response = await fetch('/generate-nearby-location', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                        },
+                        body: JSON.stringify({
+                            lat: -1.2864, // Nairobi coordinates
+                            lon: 36.8172,
+                            distance: 100
+                        })
+                    });
+
+                    if (response.ok) {
+                        const data = await response.json();
+                        alert(`Generated nearby location: ${data.nearby_lat.toFixed(6)}, ${data.nearby_lon.toFixed(6)} (${data.distance_meters}m away)`);
+                    } else {
+                        alert('Failed to generate nearby location');
+                    }
+                } catch (error) {
+                    console.error('Location generation failed:', error);
+                    alert('Location generation failed: ' + error.message);
+                }
+            }
+        }
+
+        // Initialize dashboard when DOM is loaded
+        document.addEventListener('DOMContentLoaded', () => {
+            new AdminDashboard();
+        });
+
+        // Handle PWA install prompt
+        let deferredPrompt;
+        window.addEventListener('beforeinstallprompt', (e) => {
+            e.preventDefault();
+            deferredPrompt = e;
+        });
+
+        // Auto-refresh dashboard data every 60 seconds
+        setInterval(() => {
+            if (window.dashboard && window.dashboard.authenticated) {
+                window.dashboard.loadDashboardData();
+            }
+        }, 60000);
+    </script>
+</body>

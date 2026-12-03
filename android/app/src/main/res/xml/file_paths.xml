@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Roots the FileProvider (see AndroidManifest.xml) may hand out as content://
+  URIs for open_file.
+
+  IMPORTANT / this was previously wrong:
+  Torrents save to getApplicationDocumentsDirectory(), which on Android is
+  context.getDir("flutter", MODE_PRIVATE) -> /data/user/0/<pkg>/app_flutter/
+  That is a SIBLING of getFilesDir() (/data/user/0/<pkg>/files/), NOT a child.
+  So <files-path> does NOT cover it, and FileProvider.getUriForFile() threw
+  "Failed to find configured root that contains /.../app_flutter/torrents/x"
+  -> the chooser appeared, but the picked player (VLC) received nothing.
+
+  <root-path> is the only built-in strategy that reaches app_flutter, because
+  FileProvider has no dedicated tag for getDir(). Exposure stays narrow
+  regardless: the provider is exported="false" and grants read permission
+  per-URI, only for the exact file handed to open_file.
+-->
+<paths>
+    <root-path name="device_root" path="." />
+    <files-path name="internal_files" path="." />
+    <cache-path name="internal_cache" path="." />
+    <external-path name="external_files" path="." />
+    <external-files-path name="external_app_files" path="." />
+    <external-cache-path name="external_app_cache" path="." />
+</paths>

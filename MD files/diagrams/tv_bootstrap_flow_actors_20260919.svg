@@ -1,0 +1,150 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="680" height="676" viewBox="0 0 680 676" role="img">
+<title>Loca V6 phone-to-TV flow showing which device acts at each stage</title>
+<desc>Eight stages from Scan to Stream. In each row the acting device is colored, the responding or idle device is dashed, and arrows show which side starts each exchange.</desc>
+<style>
+text{font-family:"Anthropic Sans",-apple-system,"Segoe UI",Helvetica,Arial,sans-serif}
+.bg{fill:#FFFFFF}
+.t,.th{font-size:14px;fill:#2C2C2A}
+.th{font-weight:500}
+.ts{font-size:12px;fill:#5F5E5A}
+.box{fill:#FAF9F5;stroke:#B4B2A9}
+.arr{stroke:#5F5E5A;stroke-width:1.5;fill:none}
+#arrow path{stroke:#5F5E5A}
+.c-gray>rect,rect.c-gray{fill:#F1EFE8;stroke:#5F5E5A}
+.c-gray .th{fill:#444441}.c-gray .ts{fill:#5F5E5A}
+.c-purple>rect,rect.c-purple{fill:#EEEDFE;stroke:#534AB7}
+.c-purple .th{fill:#3C3489}.c-purple .ts{fill:#534AB7}
+.c-teal>rect,rect.c-teal{fill:#E1F5EE;stroke:#0F6E56}
+.c-teal .th{fill:#085041}.c-teal .ts{fill:#0F6E56}
+@media (prefers-color-scheme:dark){
+.bg{fill:#262624}
+.t,.th{fill:#F1EFE8}
+.ts{fill:#B4B2A9}
+.box{fill:#30302E;stroke:#888780}
+.arr{stroke:#B4B2A9}
+#arrow path{stroke:#B4B2A9}
+.c-gray>rect,rect.c-gray{fill:#444441;stroke:#B4B2A9}
+.c-gray .th{fill:#F1EFE8}.c-gray .ts{fill:#B4B2A9}
+.c-purple>rect,rect.c-purple{fill:#3C3489;stroke:#AFA9EC}
+.c-purple .th{fill:#CECBF6}.c-purple .ts{fill:#AFA9EC}
+.c-teal>rect,rect.c-teal{fill:#085041;stroke:#5DCAA5}
+.c-teal .th{fill:#9FE1CB}.c-teal .ts{fill:#5DCAA5}
+}
+</style>
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="#5F5E5A" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
+<rect class="bg" x="0" y="0" width="680" height="676"/>
+
+<rect class="box" x="20" y="14" width="150" height="28" rx="6" stroke-width="0.5"/>
+<text class="th" x="95" y="28" text-anchor="middle" dominant-baseline="central">Stage</text>
+<rect class="box" x="184" y="14" width="190" height="28" rx="6" stroke-width="0.5"/>
+<text class="th" x="279" y="28" text-anchor="middle" dominant-baseline="central">Phone</text>
+<rect class="box" x="446" y="14" width="194" height="28" rx="6" stroke-width="0.5"/>
+<text class="th" x="543" y="28" text-anchor="middle" dominant-baseline="central">TV</text>
+
+<line x1="95" y1="108" x2="95" y2="126" class="arr" marker-end="url(#arrow)"/>
+<line x1="95" y1="180" x2="95" y2="198" class="arr" marker-end="url(#arrow)"/>
+<line x1="95" y1="252" x2="95" y2="270" class="arr" marker-end="url(#arrow)"/>
+<line x1="95" y1="324" x2="95" y2="342" class="arr" marker-end="url(#arrow)"/>
+<line x1="95" y1="396" x2="95" y2="414" class="arr" marker-end="url(#arrow)"/>
+<line x1="95" y1="468" x2="95" y2="486" class="arr" marker-end="url(#arrow)"/>
+<line x1="95" y1="540" x2="95" y2="558" class="arr" marker-end="url(#arrow)"/>
+
+<g class="c-gray"><rect x="20" y="56" width="150" height="52" rx="8" stroke-width="0.5"/>
+<text class="th" x="95" y="74" text-anchor="middle" dominant-baseline="central">Scan</text>
+<text class="ts" x="95" y="92" text-anchor="middle" dominant-baseline="central">Streamer seen</text></g>
+<g class="c-purple"><rect x="184" y="56" width="190" height="52" rx="8" stroke-width="0.5"/>
+<text class="th" x="279" y="74" text-anchor="middle" dominant-baseline="central">Browses mDNS</text>
+<text class="ts" x="279" y="92" text-anchor="middle" dominant-baseline="central">Probes TCP 6466/6467</text></g>
+<rect class="box" x="446" y="56" width="194" height="52" rx="8" stroke-width="0.5" stroke-dasharray="4 3"/>
+<text class="th" x="543" y="74" text-anchor="middle" dominant-baseline="central">Answers mDNS</text>
+<text class="ts" x="543" y="92" text-anchor="middle" dominant-baseline="central">_androidtvremote2._tcp</text>
+<line x1="382" y1="82" x2="438" y2="82" class="arr" marker-end="url(#arrow)"/>
+
+<g class="c-gray"><rect x="20" y="128" width="150" height="52" rx="8" stroke-width="0.5"/>
+<text class="th" x="95" y="146" text-anchor="middle" dominant-baseline="central">Pair</text>
+<text class="ts" x="95" y="164" text-anchor="middle" dominant-baseline="central">APK untested</text></g>
+<g class="c-purple"><rect x="184" y="128" width="190" height="52" rx="8" stroke-width="0.5"/>
+<text class="th" x="279" y="146" text-anchor="middle" dominant-baseline="central">Sends PIN over TLS</text>
+<text class="ts" x="279" y="164" text-anchor="middle" dominant-baseline="central">Software RSA identity</text></g>
+<rect class="box" x="446" y="128" width="194" height="52" rx="8" stroke-width="0.5" stroke-dasharray="4 3"/>
+<text class="th" x="543" y="146" text-anchor="middle" dominant-baseline="central">Pairing server</text>
+<text class="ts" x="543" y="164" text-anchor="middle" dominant-baseline="central">:6467, shows the PIN</text>
+<line x1="382" y1="154" x2="438" y2="154" class="arr" marker-end="url(#arrow)"/>
+
+<g class="c-gray"><rect x="20" y="200" width="150" height="52" rx="8" stroke-width="0.5"/>
+<text class="th" x="95" y="218" text-anchor="middle" dominant-baseline="central">Connect + D-pad</text>
+<text class="ts" x="95" y="236" text-anchor="middle" dominant-baseline="central">APK untested</text></g>
+<g class="c-purple"><rect x="184" y="200" width="190" height="52" rx="8" stroke-width="0.5"/>
+<text class="th" x="279" y="218" text-anchor="middle" dominant-baseline="central">Sends D-pad keys</text>
+<text class="ts" x="279" y="236" text-anchor="middle" dominant-baseline="central">Trackpad over :6466</text></g>
+<rect class="box" x="446" y="200" width="194" height="52" rx="8" stroke-width="0.5" stroke-dasharray="4 3"/>
+<text class="th" x="543" y="218" text-anchor="middle" dominant-baseline="central">Remote server :6466</text>
+<text class="ts" x="543" y="236" text-anchor="middle" dominant-baseline="central">Injects keys, pings</text>
+<line x1="382" y1="226" x2="438" y2="226" class="arr" marker-end="url(#arrow)"/>
+
+<g class="c-gray"><rect x="20" y="272" width="150" height="52" rx="8" stroke-width="0.5"/>
+<text class="th" x="95" y="290" text-anchor="middle" dominant-baseline="central">Install app</text>
+<text class="ts" x="95" y="308" text-anchor="middle" dominant-baseline="central">Http link untested</text></g>
+<g class="c-purple"><rect x="184" y="272" width="190" height="52" rx="8" stroke-width="0.5"/>
+<text class="th" x="279" y="290" text-anchor="middle" dominant-baseline="central">Link + APK server</text>
+<text class="ts" x="279" y="308" text-anchor="middle" dominant-baseline="central">6466 out, :8440 in</text></g>
+<g class="c-teal"><rect x="446" y="272" width="194" height="52" rx="8" stroke-width="0.5"/>
+<text class="th" x="543" y="290" text-anchor="middle" dominant-baseline="central">Browser fetches APK</text>
+<text class="ts" x="543" y="308" text-anchor="middle" dominant-baseline="central">Then installs it</text></g>
+<line x1="382" y1="290" x2="438" y2="290" class="arr" marker-end="url(#arrow)"/>
+<line x1="438" y1="306" x2="382" y2="306" class="arr" marker-end="url(#arrow)"/>
+
+<g class="c-gray"><rect x="20" y="344" width="150" height="52" rx="8" stroke-width="0.5"/>
+<text class="th" x="95" y="362" text-anchor="middle" dominant-baseline="central">Kiosk starts</text>
+<text class="ts" x="95" y="380" text-anchor="middle" dominant-baseline="central">Not run on Streamer</text></g>
+<rect class="box" x="184" y="344" width="190" height="52" rx="8" stroke-width="0.5" stroke-dasharray="4 3"/>
+<text class="th" x="279" y="362" text-anchor="middle" dominant-baseline="central">Waits</text>
+<text class="ts" x="279" y="380" text-anchor="middle" dominant-baseline="central">Still serving APK</text>
+<g class="c-teal"><rect x="446" y="344" width="194" height="52" rx="8" stroke-width="0.5"/>
+<text class="th" x="543" y="362" text-anchor="middle" dominant-baseline="central">Kiosk server :8440</text>
+<text class="ts" x="543" y="380" text-anchor="middle" dominant-baseline="central">Registers _wowzee._tcp</text></g>
+<line x1="438" y1="370" x2="382" y2="370" class="arr" marker-end="url(#arrow)"/>
+
+<g class="c-gray"><rect x="20" y="416" width="150" height="52" rx="8" stroke-width="0.5"/>
+<text class="th" x="95" y="434" text-anchor="middle" dominant-baseline="central">Find kiosk</text>
+<text class="ts" x="95" y="452" text-anchor="middle" dominant-baseline="central">Untested</text></g>
+<g class="c-purple"><rect x="184" y="416" width="190" height="52" rx="8" stroke-width="0.5"/>
+<text class="th" x="279" y="434" text-anchor="middle" dominant-baseline="central">Browses _wowzee</text>
+<text class="ts" x="279" y="452" text-anchor="middle" dominant-baseline="central">Then targets TV by IP</text></g>
+<rect class="box" x="446" y="416" width="194" height="52" rx="8" stroke-width="0.5" stroke-dasharray="4 3"/>
+<text class="th" x="543" y="434" text-anchor="middle" dominant-baseline="central">Answers mDNS</text>
+<text class="ts" x="543" y="452" text-anchor="middle" dominant-baseline="central">_wowzee._tcp, port 8440</text>
+<line x1="382" y1="442" x2="438" y2="442" class="arr" marker-end="url(#arrow)"/>
+
+<g class="c-gray"><rect x="20" y="488" width="150" height="52" rx="8" stroke-width="0.5"/>
+<text class="th" x="95" y="506" text-anchor="middle" dominant-baseline="central">Launch app</text>
+<text class="ts" x="95" y="524" text-anchor="middle" dominant-baseline="central">Untested</text></g>
+<g class="c-purple"><rect x="184" y="488" width="190" height="52" rx="8" stroke-width="0.5"/>
+<text class="th" x="279" y="506" text-anchor="middle" dominant-baseline="central">Sends launch link</text>
+<text class="ts" x="279" y="524" text-anchor="middle" dominant-baseline="central">TLS to :6466</text></g>
+<rect class="box" x="446" y="488" width="194" height="52" rx="8" stroke-width="0.5" stroke-dasharray="4 3"/>
+<text class="th" x="543" y="506" text-anchor="middle" dominant-baseline="central">Remote server :6466</text>
+<text class="ts" x="543" y="524" text-anchor="middle" dominant-baseline="central">Foregrounds Loca V6</text>
+<line x1="382" y1="514" x2="438" y2="514" class="arr" marker-end="url(#arrow)"/>
+
+<g class="c-gray"><rect x="20" y="560" width="150" height="52" rx="8" stroke-width="0.5"/>
+<text class="th" x="95" y="578" text-anchor="middle" dominant-baseline="central">Stream</text>
+<text class="ts" x="95" y="596" text-anchor="middle" dominant-baseline="central">CLI only</text></g>
+<g class="c-purple"><rect x="184" y="560" width="190" height="52" rx="8" stroke-width="0.5"/>
+<text class="th" x="279" y="578" text-anchor="middle" dominant-baseline="central">Posts play command</text>
+<text class="ts" x="279" y="596" text-anchor="middle" dominant-baseline="central">Serves file on :8440</text></g>
+<g class="c-teal"><rect x="446" y="560" width="194" height="52" rx="8" stroke-width="0.5"/>
+<text class="th" x="543" y="578" text-anchor="middle" dominant-baseline="central">Kiosk fetches, plays</text>
+<text class="ts" x="543" y="596" text-anchor="middle" dominant-baseline="central">Reports real status</text></g>
+<line x1="382" y1="578" x2="438" y2="578" class="arr" marker-end="url(#arrow)"/>
+<line x1="438" y1="594" x2="382" y2="594" class="arr" marker-end="url(#arrow)"/>
+
+<rect class="c-purple" x="20" y="640" width="14" height="14" rx="3" stroke-width="0.5"/>
+<text class="ts" x="40" y="647" dominant-baseline="central">Phone acts</text>
+<rect class="c-teal" x="130" y="640" width="14" height="14" rx="3" stroke-width="0.5"/>
+<text class="ts" x="150" y="647" dominant-baseline="central">TV acts</text>
+<rect class="box" x="230" y="640" width="14" height="14" rx="3" stroke-width="0.5" stroke-dasharray="3 2"/>
+<text class="ts" x="250" y="647" dominant-baseline="central">Responding or idle</text>
+<line x1="392" y1="647" x2="416" y2="647" class="arr" marker-end="url(#arrow)"/>
+<text class="ts" x="426" y="647" dominant-baseline="central">Arrow points from who starts</text>
+</svg>

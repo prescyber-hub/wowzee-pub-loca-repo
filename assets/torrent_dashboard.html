@@ -1,0 +1,795 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Torrent Activities • Loca V6</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap');
+        
+        :root {
+            --primary: #f97316;
+        }
+        
+        body {
+            font-family: 'Inter', system_ui, sans-serif;
+        }
+        
+        .font-display {
+            font-family: 'Space Grotesk', 'Inter', sans-serif;
+        }
+
+        .torrent-card {
+            transition: transform 0.2s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.2s;
+        }
+        
+        .torrent-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1);
+        }
+
+        .progress-bar {
+            transition: width 0.3s ease;
+        }
+
+        .stat-value {
+            font-variant-numeric: tabular-nums;
+        }
+
+        .torrent-row {
+            transition: background-color 0.1s ease;
+        }
+        
+        .torrent-row:hover {
+            background-color: #1f2937;
+        }
+
+        .section-header {
+            font-size: 0.75rem;
+            letter-spacing: 0.05em;
+            text-transform: uppercase;
+            font-weight: 600;
+            color: #9ca3af;
+        }
+
+        .peer-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            padding: 2px 8px;
+            border-radius: 9999px;
+            font-size: 0.75rem;
+            font-weight: 500;
+        }
+    </style>
+</head>
+<body class="bg-zinc-950 text-zinc-200">
+    <div class="max-w-7xl mx-auto">
+        <!-- Header -->
+        <div class="flex items-center justify-between px-8 py-6 border-b border-zinc-800">
+            <div class="flex items-center gap-x-3">
+                <div class="w-10 h-10 bg-orange-500 rounded-2xl flex items-center justify-center">
+                    <i class="fa-solid fa-magnet text-white text-2xl"></i>
+                </div>
+                <div>
+                    <h1 class="text-3xl font-semibold tracking-tight font-display">Torrent Activities</h1>
+                    <p class="text-sm text-zinc-500">Loca V6 • Real-time</p>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-x-4">
+                <!-- Status -->
+                <div class="flex items-center gap-x-2 px-4 py-2 bg-zinc-900 rounded-3xl border border-zinc-800">
+                    <div class="w-2.5 h-2.5 bg-emerald-400 rounded-full animate-pulse"></div>
+                    <span class="text-sm font-medium text-emerald-400" id="engine-status">Engine Running</span>
+                </div>
+
+                <button onclick="refreshAll()"
+                        class="flex items-center gap-x-2 px-4 py-2 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 rounded-3xl text-sm font-medium transition-colors">
+                    <i class="fa-solid fa-sync text-xs"></i>
+                    <span>Refresh</span>
+                </button>
+            </div>
+        </div>
+
+        <div class="p-8">
+                <!-- Stats Overview -->
+            <div class="grid grid-cols-2 md:grid-cols-5 gap-4 mb-8">
+                <div class="bg-zinc-900 border border-zinc-800 rounded-3xl p-5">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <p class="text-sm text-zinc-400">Active Torrents</p>
+                            <p class="text-4xl font-semibold mt-1" id="stat-torrents">0</p>
+                        </div>
+                        <i class="fa-solid fa-list text-3xl text-orange-400 opacity-75"></i>
+                    </div>
+                </div>
+                
+                <div class="bg-zinc-900 border border-zinc-800 rounded-3xl p-5">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <p class="text-sm text-zinc-400">Download Speed</p>
+                            <p class="text-4xl font-semibold mt-1" id="stat-down">0 KB/s</p>
+                        </div>
+                        <i class="fa-solid fa-arrow-down text-3xl text-emerald-400 opacity-75"></i>
+                    </div>
+                </div>
+                
+                <div class="bg-zinc-900 border border-zinc-800 rounded-3xl p-5">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <p class="text-sm text-zinc-400">Upload Speed</p>
+                            <p class="text-4xl font-semibold mt-1" id="stat-up">0 KB/s</p>
+                        </div>
+                        <i class="fa-solid fa-arrow-up text-3xl text-blue-400 opacity-75"></i>
+                    </div>
+                </div>
+                
+                <div class="bg-zinc-900 border border-zinc-800 rounded-3xl p-5">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <p class="text-sm text-zinc-400">Total Peers</p>
+                            <p class="text-4xl font-semibold mt-1" id="stat-peers">0</p>
+                        </div>
+                        <i class="fa-solid fa-users text-3xl text-violet-400 opacity-75"></i>
+                    </div>
+                </div>
+
+                <div class="bg-zinc-900 border border-zinc-800 rounded-3xl p-5">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <p class="text-sm text-zinc-400">Streams</p>
+                            <p class="text-4xl font-semibold mt-1" id="stat-streams">0</p>
+                        </div>
+                        <i class="fa-solid fa-play text-3xl text-rose-400 opacity-75"></i>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Search / Filter -->
+            <div class="mb-6">
+                <div class="relative max-w-md">
+                    <i class="fa-solid fa-search absolute left-4 top-3.5 text-zinc-400"></i>
+                    <input 
+                        id="search-input"
+                        type="text" 
+                        placeholder="Search torrents by name..." 
+                        onkeyup="filterTorrents()"
+                        class="w-full bg-zinc-900 border border-zinc-700 focus:border-orange-500 pl-11 pr-4 py-3 rounded-3xl text-sm outline-none">
+                </div>
+            </div>
+
+            <!-- Add Magnet -->
+            <div class="bg-zinc-900 border border-zinc-800 rounded-3xl p-6 mb-8">
+                <h3 class="font-semibold mb-4 flex items-center gap-x-2">
+                    <i class="fa-solid fa-plus"></i> 
+                    <span>Add New Torrent</span>
+                </h3>
+                
+                <div class="flex flex-col md:flex-row gap-3">
+                    <input id="magnet-input" 
+                           type="text" 
+                           placeholder="magnet:?xt=urn:btih:..."
+                           class="flex-1 bg-zinc-950 border border-zinc-700 focus:border-orange-500 rounded-3xl px-5 py-3 text-sm outline-none">
+                    
+                    <button onclick="addMagnet()"
+                            class="px-8 py-3 bg-orange-500 hover:bg-orange-600 active:bg-orange-700 transition-colors rounded-3xl font-semibold text-sm flex items-center justify-center gap-x-2">
+                        <i class="fa-solid fa-magnet"></i>
+                        <span>Add Magnet</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Torrents List -->
+            <div class="bg-zinc-900 border border-zinc-800 rounded-3xl overflow-hidden">
+                <div class="px-6 py-4 border-b border-zinc-800 flex items-center justify-between">
+                    <h3 class="font-semibold flex items-center gap-x-2">
+                        <i class="fa-solid fa-download"></i>
+                        <span>Active Torrents</span>
+                    </h3>
+                    <span class="text-xs px-3 py-1 bg-zinc-800 rounded-3xl" id="torrent-count">0 torrents</span>
+                </div>
+
+                <!-- MVP: Display Bot connection status indicator (for /torrents) -->
+                <div id="display-status-bar" class="px-6 py-2 border-b border-zinc-800 flex items-center justify-between bg-zinc-950">
+                    <div class="flex items-center gap-x-2 text-sm">
+                        <span id="display-status-text" class="text-zinc-400">No Display Bot connected</span>
+                    </div>
+                    <button onclick="simulateToggleDisplayConnection()" 
+                            class="px-3 py-1 text-xs bg-zinc-800 hover:bg-zinc-700 rounded-2xl">
+                        Toggle Display (prototype)
+                    </button>
+                </div>
+
+                <div id="torrents-container" class="divide-y divide-zinc-800">
+                    <!-- Populated by JavaScript -->
+                </div>
+
+                <div id="empty-state" class="px-6 py-12 text-center text-zinc-500 hidden">
+                    <i class="fa-solid fa-magnet text-4xl mb-3 opacity-50"></i>
+                    <p class="font-medium">No torrents yet</p>
+                    <p class="text-sm mt-1">Add a magnet link above to get started</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const BASE_URL = window.location.origin;
+        let torrentsData = {};
+        let knownStreams = {};
+        
+        // MVP Prototype state for Display Bot connection (in /torrents)
+        let displayBotConnected = false;
+        
+        // SSE management - single EventSource with cleanup
+        let sseEventSource = null;
+        let sseReconnectTimer = null;
+        let sseReconnectAttempts = 0;
+        const SSE_MAX_RECONNECT_DELAY = 30000; // max 30 seconds
+
+        // Periodic fetch timer
+        let periodicFetchTimer = null;
+
+        // Fetch current torrents with error handling for resource exhaustion
+        async function fetchTorrents() {
+            try {
+                const controller = new AbortController();
+                const timeoutId = setTimeout(() => controller.abort(), 10000); // 10s timeout
+                
+                const res = await fetch(`${BASE_URL}/api/v1/torrents`, {
+                    signal: controller.signal,
+                    cache: 'no-store'
+                });
+                clearTimeout(timeoutId);
+                
+                if (!res.ok) {
+                    console.warn('Torrent list fetch failed:', res.status);
+                    return;
+                }
+                
+                const data = await res.json();
+                
+                const container = document.getElementById('torrents-container');
+                
+                if (!data.torrents || data.torrents.length === 0) {
+                    // Only clear if we have confirmed empty data (prevents flicker on transient errors during streaming/completion)
+                    container.innerHTML = '';
+                    document.getElementById('empty-state').classList.remove('hidden');
+                    updateStats(0, 0, 0, 0, 0);
+                    torrentsData = {};
+                    return;
+                } else {
+                    document.getElementById('empty-state').classList.add('hidden');
+                    // Clear only when we have good data to render
+                    container.innerHTML = '';
+                }
+
+                let totalDown = 0;
+                let totalUp = 0;
+                let totalPeers = 0;
+                let totalStreams = 0;
+
+                data.torrents.forEach(torrent => {
+                    totalDown += torrent.download_rate || 0;
+                    totalUp += torrent.upload_rate || 0;
+                    totalPeers += torrent.num_peers || 0;
+                    if (knownStreams[torrent.id]) totalStreams++;
+
+                    const progress = (torrent.progress * 100).toFixed(1);
+                    const card = createTorrentCard(torrent, progress);
+                    container.appendChild(card);
+                });
+
+                updateStats(data.torrents.length, totalDown, totalUp, totalPeers, totalStreams);
+                torrentsData = data.torrents.reduce((acc, t) => {
+                    acc[t.id] = t;
+                    return acc;
+                }, {});
+                
+                // Keep display status in sync (MVP)
+                updateDisplayStatus();
+                
+            } catch (err) {
+                if (err.name === 'AbortError') {
+                    console.warn('Torrent list fetch timed out');
+                } else {
+                    console.warn('Failed to fetch torrents:', err.message);
+                }
+            }
+        }
+
+        function updateStats(count, down, up, peers, streams) {
+            document.getElementById('stat-torrents').textContent = count;
+            document.getElementById('stat-down').textContent = formatSpeed(down);
+            document.getElementById('stat-up').textContent = formatSpeed(up);
+            document.getElementById('stat-peers').textContent = peers;
+            document.getElementById('stat-streams').textContent = streams || 0;
+            document.getElementById('torrent-count').textContent = `${count} torrents`;
+        }
+
+        // Search / Filter
+        function filterTorrents() {
+            const searchTerm = document.getElementById('search-input').value.toLowerCase();
+            const rows = document.querySelectorAll('#torrents-container .torrent-row');
+
+            rows.forEach(row => {
+                const name = row.querySelector('.font-medium')?.textContent.toLowerCase() || '';
+                if (name.includes(searchTerm)) {
+                    row.style.display = '';
+                } else {
+                    row.style.display = 'none';
+                }
+            });
+        }
+
+        function formatSpeed(bytesPerSec) {
+            if (!bytesPerSec) return '0 KB/s';
+            if (bytesPerSec > 1024 * 1024) {
+                return (bytesPerSec / (1024 * 1024)).toFixed(1) + ' MB/s';
+            }
+            return (bytesPerSec / 1024).toFixed(1) + ' KB/s';
+        }
+
+        function formatBytes(bytes) {
+            if (!bytes) return '0 B';
+            if (bytes > 1024 * 1024 * 1024) return (bytes / (1024 * 1024 * 1024)).toFixed(1) + ' GB';
+            if (bytes > 1024 * 1024) return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+            if (bytes > 1024) return (bytes / 1024).toFixed(1) + ' KB';
+            return bytes + ' B';
+        }
+
+        function createTorrentCard(torrent, progress) {
+            const div = document.createElement('div');
+            const isPaused = torrent.is_paused === 1 || false;
+            div.className = 'torrent-row px-6 py-5 flex flex-col md:flex-row md:items-center gap-y-4 border-b border-zinc-800 last:border-b-0';
+            
+            div.innerHTML = `
+                <div class="flex-1 min-w-0">
+                    <div class="flex items-center gap-x-3">
+                        <div class="font-medium text-lg truncate">${torrent.name || 'Unknown Torrent'}</div>
+                        <div class="px-2.5 py-0.5 text-[10px] font-medium rounded-full ${isPaused ? 'bg-amber-900/30 text-amber-400' : 'bg-emerald-900/30 text-emerald-400'}">
+                            ${torrent.state || 'Unknown'}
+                        </div>
+                        <div class="peer-chip bg-violet-900/30 text-violet-400">
+                            <i class="fa-solid fa-users text-xs"></i> ${torrent.num_peers || 0}
+                        </div>
+                    </div>
+                    
+                    <div class="mt-2 flex items-center gap-x-4 text-sm">
+                        <div>
+                            <span class="text-emerald-400 font-semibold">${formatSpeed(torrent.download_rate)}</span>
+                            <span class="text-zinc-500">↓</span>
+                        </div>
+                        <div>
+                            <span class="text-blue-400 font-semibold">${formatSpeed(torrent.upload_rate)}</span>
+                            <span class="text-zinc-500">↑</span>
+                        </div>
+                        <div class="text-zinc-400">
+                            <i class="fa-solid fa-arrow-down mr-1"></i> ${formatBytes(torrent.total_done) || '0 B'}
+                        </div>
+                    </div>
+                </div>
+
+                <div class="w-full md:w-64">
+                    <div class="flex justify-between text-sm mb-1.5">
+                        <span class="font-medium">${progress}%</span>
+                    </div>
+                    <div class="h-2 bg-zinc-800 rounded-full overflow-hidden">
+                        <div class="h-2 bg-orange-500 rounded-full progress-bar" style="width: ${progress}%"></div>
+                    </div>
+                </div>
+
+                <div class="flex items-center gap-x-2 md:ml-4 flex-wrap">
+                    <!-- Pause / Resume Button -->
+                    <button onclick="togglePauseResume(${torrent.id})" 
+                            class="px-3 py-2 text-sm ${isPaused ? 'bg-emerald-600 hover:bg-emerald-500' : 'bg-amber-600 hover:bg-amber-500'} rounded-2xl flex items-center gap-x-2">
+                        <i class="fa-solid ${isPaused ? 'fa-play' : 'fa-pause'}"></i>
+                        <span class="hidden md:inline text-xs">${isPaused ? 'Resume' : 'Pause'}</span>
+                    </button>
+                    
+                    <!-- Sequential Toggle -->
+                    <button onclick="toggleSequential(${torrent.id})" 
+                            class="px-3 py-2 text-sm bg-zinc-800 hover:bg-zinc-700 rounded-2xl flex items-center gap-x-2">
+                        <i class="fa-solid fa-list-ol"></i>
+                        <span class="hidden md:inline text-xs">Seq</span>
+                    </button>
+
+                    <!-- Files Button -->
+                    <button onclick="toggleFiles(${torrent.id}, this)" 
+                            class="px-3 py-2 text-sm bg-zinc-800 hover:bg-zinc-700 rounded-2xl flex items-center gap-x-2">
+                        <i class="fa-solid fa-folder"></i>
+                        <span class="hidden md:inline text-xs">Files</span>
+                    </button>
+                    
+                    <!-- MVP: Dual stream options (Web or Display Bot) -->
+                    <button onclick="startStream(${torrent.id})" 
+                            class="px-3 py-2 text-sm bg-emerald-600 hover:bg-emerald-500 rounded-2xl flex items-center gap-x-2">
+                        <i class="fa-solid fa-play"></i>
+                        <span class="hidden md:inline text-xs">Web</span>
+                    </button>
+                    ${displayBotConnected ? `
+                    <button onclick="startStreamToDisplay(${torrent.id})" 
+                            class="px-3 py-2 text-sm bg-orange-600 hover:bg-orange-500 rounded-2xl flex items-center gap-x-2 border border-orange-400">
+                        <i class="fa-solid fa-tv"></i>
+                        <span class="hidden md:inline text-xs">Display</span>
+                    </button>
+                    ` : ''}
+
+                    <!-- Stop Stream Button -->
+                    <button onclick="stopStream(${torrent.id})" 
+                            class="px-3 py-2 text-sm bg-rose-700 hover:bg-rose-600 rounded-2xl flex items-center gap-x-2">
+                        <i class="fa-solid fa-stop"></i>
+                        <span class="hidden md:inline text-xs">Stop</span>
+                    </button>
+                    
+                    <!-- Remove Button -->
+                    <button onclick="removeTorrent(${torrent.id})" 
+                            class="px-3 py-2 text-sm bg-red-900 hover:bg-red-800 text-red-200 rounded-2xl">
+                        <i class="fa-solid fa-trash"></i>
+                    </button>
+                </div>
+            `;
+            return div;
+        }
+
+        // MVP: Stream with prompt if Display Bot connected (per simple MVP spec)
+        async function startStream(torrentId, fileIndex = 0) {
+            if (displayBotConnected) {
+                const choice = confirm('Display Bot connected.\n\nStream to:\n- OK = Web (new tab)\n- Cancel = Display Bot device');
+                if (!choice) {
+                    // User chose Display Bot
+                    await startStreamToDisplay(torrentId, fileIndex);
+                    return;
+                }
+            }
+            // Default: Web (original behavior)
+            try {
+                const res = await fetch(`${BASE_URL}/api/v1/torrents/${torrentId}/stream/start`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ fileIndex })
+                });
+                
+                const data = await res.json();
+                
+                if (data.stream_url) {
+                    knownStreams[torrentId] = data.stream_url;
+                    window.open(data.stream_url, '_blank');
+                } else {
+                    alert('Stream URL not ready yet. Try again in a few seconds.');
+                }
+            } catch (err) {
+                alert('Failed to start stream');
+            }
+        }
+
+        // Add magnet
+        async function addMagnet() {
+            const input = document.getElementById('magnet-input');
+            const magnet = input.value.trim();
+            
+            if (!magnet) {
+                alert('Please enter a magnet link');
+                return;
+            }
+
+            try {
+                const res = await fetch(`${BASE_URL}/api/v1/torrents/magnet`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ magnet })
+                });
+                
+                const result = await res.json();
+                
+                if (result.success) {
+                    input.value = '';
+                    await fetchTorrents();
+                } else {
+                    alert('Failed to add magnet: ' + (result.error || 'Unknown error'));
+                }
+            } catch (err) {
+                alert('Error adding magnet: ' + err.message);
+            }
+        }
+
+        // Pause / Resume toggle
+        async function togglePauseResume(id) {
+            try {
+                const t = torrentsData[id];
+                const isPaused = t && (t.is_paused === 1);
+                const endpoint = isPaused ? 'resume' : 'pause';
+                
+                const res = await fetch(`${BASE_URL}/api/v1/torrents/${id}/${endpoint}`, { method: 'POST' });
+                const result = await res.json();
+                
+                if (result.success) {
+                    await fetchTorrents();
+                }
+            } catch (err) {
+                console.warn('Toggle pause/resume error:', err);
+            }
+        }
+
+        // Toggle sequential mode
+        async function toggleSequential(id) {
+            try {
+                const res = await fetch(`${BASE_URL}/api/v1/torrents/${id}/sequential`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ sequential: true })
+                });
+                await res.json();
+            } catch (err) {
+                console.warn('Sequential toggle error:', err);
+            }
+        }
+
+        // Remove torrent
+        async function removeTorrent(id) {
+            if (!confirm('Remove this torrent?')) return;
+            
+            try {
+                await fetch(`${BASE_URL}/api/v1/torrents/${id}`, { method: 'DELETE' });
+                await fetchTorrents();
+            } catch (err) {
+                alert('Failed to remove torrent');
+            }
+        }
+
+        // Toggle inline file list for a torrent
+        async function toggleFiles(torrentId, buttonElement) {
+            const row = buttonElement.closest('.torrent-row');
+            let fileContainer = row.querySelector('.file-list-container');
+
+            if (fileContainer) {
+                fileContainer.remove();
+                buttonElement.innerHTML = `<i class="fa-solid fa-folder"></i> <span class="hidden md:inline text-xs">Files</span>`;
+                return;
+            }
+
+            buttonElement.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Loading...`;
+
+            try {
+                const res = await fetch(`${BASE_URL}/api/v1/torrents/${torrentId}/files`);
+                const data = await res.json();
+
+                fileContainer = document.createElement('div');
+                fileContainer.className = 'file-list-container col-span-3 mt-3 pt-3 border-t border-zinc-700 px-6 bg-zinc-950/50';
+
+                let html = `<div class="text-sm font-medium text-zinc-400 mb-2">Files (${data.files ? data.files.length : 0})</div>`;
+
+                if (!data.files || data.files.length === 0) {
+                    html += `<div class="text-sm text-zinc-500 py-2">No files found yet (waiting for metadata...)</div>`;
+                } else {
+                    html += `<div class="grid gap-2">`;
+                    data.files.forEach(file => {
+                        html += `
+                            <div class="flex items-center justify-between bg-zinc-900 px-4 py-2.5 rounded-2xl text-sm">
+                                <div class="truncate pr-4">
+                                    <div class="font-medium">${file.name}</div>
+                                    <div class="text-xs text-zinc-400">${(file.size / 1024 / 1024).toFixed(1)} MB</div>
+                                </div>
+                                <button onclick="startStream(${torrentId}, ${file.index}); event.stopImmediatePropagation();" 
+                                        class="text-xs px-3 py-1 bg-emerald-600 hover:bg-emerald-500 rounded-2xl whitespace-nowrap">
+                                    <i class="fa-solid fa-play mr-1"></i> Stream
+                                </button>
+                            </div>
+                        `;
+                    });
+                    html += `</div>`;
+                }
+
+                fileContainer.innerHTML = html;
+                row.appendChild(fileContainer);
+                buttonElement.innerHTML = `<i class="fa-solid fa-folder-open"></i> <span class="hidden md:inline text-xs">Hide Files</span>`;
+
+            } catch (err) {
+                alert('Failed to load files');
+                buttonElement.innerHTML = `<i class="fa-solid fa-folder"></i> <span class="hidden md:inline text-xs">Files</span>`;
+            }
+        }
+
+        // (Old startStream replaced by MVP version with Display Bot prompt above)
+
+        // MVP: Push stream to connected Display Bot (prototype)
+        async function startStreamToDisplay(torrentId, fileIndex = 0) {
+            try {
+                // First, get a stream URL the normal way
+                const res = await fetch(`${BASE_URL}/api/v1/torrents/${torrentId}/stream/start`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ fileIndex })
+                });
+                
+                const data = await res.json();
+                
+                if (data.stream_url) {
+                    // For MVP prototype: "push" to display
+                    // In real implementation this would call a /api/v1/display/play endpoint on the connected bot
+                    console.log('[MVP] Would push this stream to Display Bot:', data.stream_url);
+                    
+                    alert(`MVP: Stream would now be pushed to the connected Display Bot.\n\nURL: ${data.stream_url}\n\n(Full push-to-Display backend not yet wired in this prototype)`);
+                    
+                    // Optional: mark in UI that this torrent is being sent to display
+                    knownStreams[torrentId] = data.stream_url + ' (to Display)';
+                    await fetchTorrents();
+                } else {
+                    alert('Could not prepare stream for Display Bot.');
+                }
+            } catch (err) {
+                alert('Failed to prepare stream for Display: ' + err.message);
+            }
+        }
+
+        // Stop streaming
+        async function stopStream(torrentId) {
+            try {
+                const res = await fetch(`${BASE_URL}/api/v1/torrents/${torrentId}/stream/stop`, { method: 'POST' });
+                const data = await res.json();
+                if (data.success) {
+                    delete knownStreams[torrentId];
+                    await fetchTorrents();
+                } else {
+                    alert('Failed to stop stream');
+                }
+            } catch (err) {
+                console.warn('Stop stream error:', err);
+            }
+        }
+
+        // ─── SSE with proper cleanup and exponential backoff ───────────────────
+        // CRITICAL: Each EventSource must be closed before creating a new one.
+        // Without cleanup, the browser exhausts HTTP connections (ERR_INSUFFICIENT_RESOURCES)
+        // and all network requests fail, forcing a device restart.
+
+        function closeSSE() {
+            if (sseEventSource) {
+                sseEventSource.close();
+                sseEventSource = null;
+                console.log('SSE: Previous connection closed');
+            }
+            if (sseReconnectTimer) {
+                clearTimeout(sseReconnectTimer);
+                sseReconnectTimer = null;
+            }
+        }
+
+        function connectSSE() {
+            // Always clean up previous EventSource first
+            closeSSE();
+            
+            // Reset attempts counter on successful connection
+            sseReconnectAttempts = 0;
+            
+            try {
+                sseEventSource = new EventSource(`${BASE_URL}/api/v1/torrents/events`);
+                
+                sseEventSource.onmessage = function(event) {
+                    // Reset reconnect attempts on any message (connection is alive)
+                    sseReconnectAttempts = 0;
+                    
+                    try {
+                        const data = JSON.parse(event.data);
+                        if (data.type === 'torrent_update' || data.type === 'initial') {
+                            fetchTorrents();
+                        }
+                    } catch (e) {
+                        // Silently ignore parse errors
+                    }
+                };
+                
+                sseEventSource.onerror = function() {
+                    // Close the broken connection immediately
+                    if (sseEventSource) {
+                        sseEventSource.close();
+                        sseEventSource = null;
+                    }
+                    
+                    // Exponential backoff: 1s, 2s, 4s, 8s, 16s, 30s max
+                    sseReconnectAttempts++;
+                    const delay = Math.min(
+                        Math.pow(2, sseReconnectAttempts) * 1000,
+                        SSE_MAX_RECONNECT_DELAY
+                    );
+                    
+                    console.log(`SSE: Reconnecting in ${delay/1000}s (attempt ${sseReconnectAttempts})`);
+                    
+                    if (sseReconnectTimer) clearTimeout(sseReconnectTimer);
+                    sseReconnectTimer = setTimeout(connectSSE, delay);
+                };
+            } catch (e) {
+                // If EventSource constructor fails, retry with backoff
+                sseReconnectAttempts++;
+                const delay = Math.min(
+                    Math.pow(2, sseReconnectAttempts) * 1000,
+                    SSE_MAX_RECONNECT_DELAY
+                );
+                console.warn(`SSE: Connection failed, retrying in ${delay/1000}s`);
+                
+                if (sseReconnectTimer) clearTimeout(sseReconnectTimer);
+                sseReconnectTimer = setTimeout(connectSSE, delay);
+            }
+        }
+
+        function stopPeriodicRefresh() {
+            if (periodicFetchTimer) {
+                clearInterval(periodicFetchTimer);
+                periodicFetchTimer = null;
+            }
+        }
+
+        // Initial load
+        function refreshAll() {
+            fetchTorrents();
+        }
+
+        function updateDisplayStatus() {
+            const textEl = document.getElementById('display-status-text');
+            const bar = document.getElementById('display-status-bar');
+            
+            if (displayBotConnected) {
+                textEl.textContent = '🟢 Display Bot Connected (glowing)';
+                textEl.className = 'text-emerald-400 font-medium';
+                bar.style.borderColor = '#f97316'; // orange glow hint
+            } else {
+                textEl.textContent = 'No Display Bot connected';
+                textEl.className = 'text-zinc-400';
+                bar.style.borderColor = '';
+            }
+        }
+
+        function simulateToggleDisplayConnection() {
+            displayBotConnected = !displayBotConnected;
+            updateDisplayStatus();
+            // Re-render current torrents so stream buttons update
+            if (Object.keys(torrentsData).length > 0) {
+                const container = document.getElementById('torrents-container');
+                // Simple re-render by calling fetch again (will use current data)
+                fetchTorrents();
+            }
+        }
+
+        // Bootstrap
+        window.onload = function() {
+            // Remove ALL old timers/intervals that may have been set by previous page loads
+            // This prevents resource accumulation when the page is re-entered
+            let maxIterations = 100;
+            while (maxIterations > 0) {
+                const id = window.setTimeout(() => {}, 0);
+                if (id < 100) break; // Only clear our own
+                clearTimeout(id);
+                clearInterval(id);
+                maxIterations--;
+            }
+            
+            fetchTorrents();
+            updateDisplayStatus();
+            connectSSE();
+            
+            // Single periodic refresh every 30 seconds as backup
+            stopPeriodicRefresh();
+            periodicFetchTimer = setInterval(() => {
+                if (document.visibilityState === 'visible') {
+                    fetchTorrents();
+                }
+            }, 30000);
+            
+            // Enter key support for magnet input
+            const input = document.getElementById('magnet-input');
+            input.addEventListener('keypress', function(e) {
+                if (e.key === 'Enter') addMagnet();
+            });
+            
+            // Clean up resources when leaving the page
+            window.addEventListener('beforeunload', function() {
+                closeSSE();
+                stopPeriodicRefresh();
+            });
+        }
+    </script>
+</body>
+</html>

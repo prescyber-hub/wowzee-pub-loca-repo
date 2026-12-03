@@ -1,0 +1,890 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>P2P Economy Admin Dashboard</title>
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            padding: 20px;
+            background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+            color: #333;
+            min-height: 100vh;
+        }
+        .container { max-width: 1400px; margin: 0 auto; }
+        .header {
+            background: rgba(255,255,255,0.95);
+            padding: 20px;
+            border-radius: 15px;
+            margin-bottom: 30px;
+            text-align: center;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.1);
+        }
+        .header h1 { color: #EC5D10; margin: 0; font-size: 2.5em; }
+        .header p { color: #666; margin: 5px 0 0; }
+        .section {
+            background: white;
+            margin-bottom: 25px;
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+        }
+        .section-header {
+            background: linear-gradient(90deg, #667eea, #764ba2);
+            color: white;
+            padding: 15px 20px;
+            margin: 0;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .section-header h2 { margin: 0; }
+        .refresh-btn { background: rgba(255,255,255,0.2); border: none; color: white; padding: 8px 12px; border-radius: 6px; cursor: pointer; }
+        .form-group { margin: 15px 0; }
+        .form-group label { display: block; margin-bottom: 5px; font-weight: 600; color: #333; }
+        .form-group input, .form-group select, .form-group textarea {
+            width: 100%; padding: 12px; border: 2px solid #ddd; border-radius: 8px; font-size: 16px; transition: border-color 0.3s;
+        }
+        .form-group input:focus, .form-group select:focus, .form-group textarea:focus { border-color: #EC5D10; outline: none; }
+        .btn {
+            background: linear-gradient(90deg, #EC5D10, #f28c38);
+            color: white;
+            padding: 12px 24px;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 16px;
+            font-weight: 600;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+        .btn:hover { transform: translateY(-2px); box-shadow: 0 4px 12px rgba(236, 93, 16, 0.3); }
+        .btn:disabled { background: #ccc; cursor: not-allowed; transform: none; }
+        .btn-secondary { background: #6c757d; }
+        .btn-secondary:hover { box-shadow: 0 4px 12px rgba(108, 117, 125, 0.3); }
+        .stats-grid { 
+            display: grid; 
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); 
+            gap: 20px; 
+            margin: 20px 0; 
+            padding: 20px;
+        }
+        .stat-card {
+            background: linear-gradient(135deg, #f8f9fa, #e9ecef);
+            padding: 20px;
+            border-radius: 12px;
+            text-align: center;
+            border-left: 5px solid #EC5D10;
+            transition: transform 0.2s;
+        }
+        .stat-card:hover { transform: translateY(-5px); }
+        .stat-number { font-size: 2.5em; font-weight: bold; color: #EC5D10; margin: 0; }
+        .stat-label { color: #666; margin: 5px 0 0; font-size: 1.1em; }
+        .device-list, .pending-list { max-height: 400px; overflow-y: auto; }
+        table { width: 100%; border-collapse: collapse; margin: 15px 0; }
+        th, td { padding: 12px; text-align: left; border-bottom: 1px solid #ddd; }
+        th { background: #f8f9fa; font-weight: 600; color: #333; }
+        .status-badge {
+            padding: 4px 8px; border-radius: 12px; font-size: 0.85em; font-weight: 500;
+        }
+        .status-pending { background: #fff3cd; color: #856404; }
+        .status-verified { background: #d1ecf1; color: #0c5460; }
+        .status-delivered { background: #d4edda; color: #155724; }
+        .submitted-yes { background: #d4edda; color: #155724; }
+        .submitted-no { background: #f8d7da; color: #721c24; }
+        .modal {
+            display: none; position: fixed; z-index: 1000; left: 0; top: 0; width: 100%; height: 100%; 
+            background-color: rgba(0,0,0,0.5); 
+        }
+        .modal-content {
+            background-color: white; margin: 10% auto; padding: 25px; border-radius: 12px; 
+            width: 90%; max-width: 500px; box-shadow: 0 8px 32px rgba(0,0,0,0.3);
+        }
+        .close { color: #aaa; float: right; font-size: 28px; font-weight: bold; cursor: pointer; }
+        .close:hover { color: #000; }
+        .loading { display: inline-block; width: 20px; height: 20px; border: 3px solid #f3f3f3; border-top: 3px solid #EC5D10; border-radius: 50%; animation: spin 1s linear infinite; }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        .message { padding: 12px; border-radius: 8px; margin: 10px 0; font-weight: 500; }
+        .message.success { background: #d4edda; color: #155724; border-left: 4px solid #28a745; }
+        .message.error { background: #f8d7da; color: #721c24; border-left: 4px solid #dc3545; }
+        .pulsing-indicator {
+            display: inline-block;
+            width: 10px;
+            height: 10px;
+            background: orange;
+            border-radius: 50%;
+            animation: pulse 1s infinite;
+            margin-left: 5px;
+            vertical-align: middle;
+        }
+        @keyframes pulse {
+            0% { transform: scale(1); opacity: 1; }
+            50% { transform: scale(1.2); opacity: 0.7; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        @media (max-width: 768px) { 
+            body { padding: 10px; } 
+            .container { padding: 5px; } 
+            .stats-grid { grid-template-columns: 1fr; }
+            table { font-size: 14px; }
+            th, td { padding: 8px; }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🚀 P2P Economy Admin Dashboard</h1>
+            <p>Master Control Panel - Device Management & Chainz Integration</p>
+            <div id="connection-indicator" style="margin: 10px 0; padding: 8px; background: #e7f3ff; border-radius: 6px; font-weight: 600; color: #0066cc; text-align: center;">
+                Connected to: <span id="server-type">Loading...</span>
+            </div>
+            <div id="status" class="message success">
+                <span class="loading"></span> Loading Dashboard...
+            </div>
+            <div style="display: flex; align-items: center; justify-content: center; gap: 15px; flex-wrap: wrap;">
+                <span style="font-weight: bold;">Platform:</span>
+                <span id="platform-label" style="font-weight: bold; color: #007bff;">Production</span>
+                <button id="platform-switch" class="btn btn-secondary" style="padding: 6px 12px; font-size: 14px;">Switch to Local</button>
+                <button id="tunnel-config-btn" class="btn btn-secondary" style="padding: 6px 12px; font-size: 14px;" onclick="openTunnelConfigModal()">⚙️ Tunnel</button>
+                <button id="test-connection-btn" class="btn btn-secondary" style="padding: 6px 12px; font-size: 14px;" onclick="testConnection()">🔗 Test</button>
+            </div>
+        </div>
+
+        <!-- Stats Section -->
+        <div id="stats-section" class="section" style="display: none;">
+            <div class="section-header">
+                <h2>📊 Dynamic Stats</h2>
+                <button class="refresh-btn" onclick="loadStats()">🔄 Refresh</button>
+            </div>
+            <div class="stats-grid" id="stats-grid">
+                <!-- Stats cards populated by JS -->
+            </div>
+        </div>
+
+        <!-- Devices Section -->
+        <div id="devices-section" class="section" style="display: none;">
+            <div class="section-header">
+                <h2>📱 Device Management</h2>
+                <button class="refresh-btn" onclick="loadDevices()">🔄 Refresh</button>
+            </div>
+            <div class="device-list">
+                <table id="devices-table">
+                    <thead>
+                        <tr>
+                            <th>Device ID</th>
+                            <th>Wallet ID</th>
+                            <th>Tokens</th>
+                            <th>Account Tweaked</th>
+                            <th>App Update Available</th>
+                            <th>Update Link</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr><td colspan="7" style="text-align: center; padding: 20px;">Loading devices...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Pendings Section -->
+        <div id="pendings-section" class="section" style="display: none;">
+            <div class="section-header">
+                <h2>📦 Pending Transactions (Cover with Actions)</h2>
+                <button class="refresh-btn" onclick="loadPendings()">🔄 Refresh</button>
+            </div>
+            <div class="pending-list">
+                <table id="pendings-table">
+                    <thead>
+                        <tr>
+                            <th>Peer ID</th>
+                            <th>Txn ID</th>
+                            <th>Item Type</th>
+                            <th>KSH Amount</th>
+                            <th>ST Price</th>
+                            <th>Delivery Status</th>
+                            <th>Customer Submitted</th>
+                            <th>Pair Submitted</th>
+                            <th>Tweaker Submitted</th>
+                            <th>Submitted At</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr><td colspan="11" style="text-align: center; padding: 20px;">Loading pendings...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- General Transactions Section -->
+        <div id="transactions-section" class="section" style="display: none;">
+            <div class="section-header">
+                <h2>📋 General Transactions</h2>
+                <button class="refresh-btn" onclick="loadTransactions()">🔄 Refresh</button>
+            </div>
+            <div class="device-list">
+                <table id="transactions-table">
+                    <thead>
+                        <tr>
+                            <th>Transaction ID</th>
+                            <th>Device ID</th>
+                            <th>Type</th>
+                            <th>Amount</th>
+                            <th>Item</th>
+                            <th>Created At</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr><td colspan="6" style="text-align: center; padding: 20px;">Loading transactions...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    
+        <!-- Items Section -->
+        <div id="items-section" class="section" style="display: none;">
+            <div class="section-header">
+                <h2>🛒 Items Management</h2>
+                <button class="refresh-btn" onclick="loadItems()">🔄 Refresh</button>
+            </div>
+            <div class="device-list">
+                <table id="items-table">
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Name</th>
+                            <th>Description</th>
+                            <th>Price</th>
+                            <th>Image</th>
+                            <th>Category</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr><td colspan="6" style="text-align: center; padding: 20px;">Loading items...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Deliveries Section -->
+        <div id="deliveries-section" class="section" style="display: none;">
+            <div class="section-header">
+                <h2>🚚 Deliveries Management</h2>
+                <button class="refresh-btn" onclick="loadDeliveries()">🔄 Refresh</button>
+            </div>
+            <div class="pending-list">
+                <table id="deliveries-table">
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Customer ID</th>
+                            <th>Tweaker ID</th>
+                            <th>Customer Loc</th>
+                            <th>Tw-Location</th>
+                            <th>Status</th>
+                            <th>Zapped</th>
+                            <th>Distance</th>
+                            <th>Timestamp</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr><td colspan="9" style="text-align: center; padding: 20px;">Loading deliveries...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Client Actions Section -->
+        <div id="client-actions-section" class="section">
+            <div class="section-header">
+                <h2>Client Actions</h2>
+                <button class="refresh-btn" onclick="loadClientActions()">Refresh</button>
+            </div>
+            <table id="client-actions-table">
+                <thead>
+                    <tr>
+                        <th>Device ID</th>
+                        <th>Target Device ID</th>
+                        <th>Action Type</th>
+                        <th>Timestamp</th>
+                    </tr>
+                </thead>
+                <tbody></tbody>
+            </table>
+        </div>
+    
+        <!-- Reset Section -->
+        <div class="section">
+            <div class="section-header">
+                <h2>🔄 Admin Controls</h2>
+            </div>
+            <div style="padding: 20px;">
+                <button class="btn" onclick="fullReset()">Full DB Reset</button>
+                <button class="btn btn-secondary" onclick="clearDelivered()" style="margin-left: 10px;">Clear Delivered Pendings</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Assign Tweaker Modal -->
+    <div id="assign-modal" class="modal">
+        <div class="modal-content">
+            <span class="close" onclick="closeModal('assign-modal')">&times;</span>
+            <h3>Assign Tweaker</h3>
+            <input type="hidden" id="assign-peerId">
+            <div class="form-group">
+                <label for="assign-tweakerId">Tweaker ID:</label>
+                <input type="text" id="assign-tweakerId" placeholder="Enter tweaker device ID">
+            </div>
+            <div class="form-group">
+                <label for="assign-itemType">Item Type:</label>
+                <select id="assign-itemType">
+                    <option value="digital">Digital</option>
+                    <option value="delivery">Delivery</option>
+                </select>
+            </div>
+            <button class="btn" onclick="performAssign()">Assign</button>
+            <button class="btn btn-secondary" onclick="closeModal('assign-modal')">Cancel</button>
+        </div>
+    </div>
+
+    <!-- Upload Pair Modal -->
+    <div id="pair-modal" class="modal">
+        <div class="modal-content">
+            <span class="close" onclick="closeModal('pair-modal')">&times;</span>
+            <h3>Upload Pair Message (Receiver SMS)</h3>
+            <input type="hidden" id="pair-txnId">
+            <div class="form-group">
+                <label for="pair-rawText">Paste Receiver SMS:</label>
+                <textarea id="pair-rawText" rows="4" placeholder="e.g., Received Ksh100.00 from +254722345678. New M-PESA balance is Ksh0.00. Transaction ID ABC123 on 14/9/25 at 8:38 PM"></textarea>
+            </div>
+            <button class="btn" onclick="performUploadPair()">Upload Pair</button>
+            <button class="btn btn-secondary" onclick="closeModal('pair-modal')">Cancel</button>
+        </div>
+    </div>
+
+    <!-- Mark Delivered Modal -->
+    <div id="mark-modal" class="modal">
+        <div class="modal-content">
+            <span class="close" onclick="closeModal('mark-modal')">&times;</span>
+            <h3>Mark as Delivered (Admin Final)</h3>
+            <input type="hidden" id="mark-peerId">
+            <p>Confirm final delivery for this pending?</p>
+            <button class="btn" onclick="performMark()">Yes, Mark Delivered</button>
+            <button class="btn btn-secondary" onclick="closeModal('mark-modal')">Cancel</button>
+        </div>
+    </div>
+
+    <script>
+        // Dynamic Base URL: Use prod for local/static access, current origin when served from backend
+        let BASE_URL;
+        if (window.location.hostname === 'localhost' || window.location.protocol === 'file:') {
+          BASE_URL = 'https://chainz-production.up.railway.app';
+        } else {
+          BASE_URL = window.location.origin;
+        }
+        console.log('Dashboard BASE_URL set to:', BASE_URL);
+
+        // API Key for admin routes (hardcoded for dev; in prod, load from env/meta tag or secure storage)
+        const apiKey = 'loca_v6_admin_2024_secure_key';
+        console.log('API Key loaded for admin access');
+
+        // DOM elements
+        const statusDiv = document.getElementById('status');
+        const statsSection = document.getElementById('stats-section');
+        const devicesSection = document.getElementById('devices-section');
+        const pendingsSection = document.getElementById('pendings-section');
+        const transactionsSection = document.getElementById('transactions-section');
+        const itemsSection = document.getElementById('items-section');
+        const statsGrid = document.getElementById('stats-grid');
+
+        // Load initial data
+        function initDashboard() {
+            statusDiv.innerHTML = '<span style="color: #27ae60;">✅ mTLS Authenticated - Loading Dashboard...</span>';
+            loadStats();
+            loadDevices();
+            loadPendings();
+            loadTransactions();
+            loadItems();
+            loadDeliveries();
+            statsSection.style.display = 'block';
+            devicesSection.style.display = 'block';
+            pendingsSection.style.display = 'block';
+            transactionsSection.style.display = 'block';
+            itemsSection.style.display = 'block';
+            document.getElementById('deliveries-section').style.display = 'block';
+            statusDiv.innerHTML = '<span style="color: #27ae60;">✅ Dashboard Loaded Successfully</span>';
+
+            // Set connection indicator
+            const serverTypeSpan = document.getElementById('server-type');
+            const isLocal = BASE_URL.includes('localhost');
+            serverTypeSpan.textContent = isLocal ? 'Local-Server' : 'Production-Server';
+            serverTypeSpan.style.color = isLocal ? '#28a745' : '#007bff';
+        }
+
+        // Load Stats (Pending, Devices, Total Tokens, etc.)
+        function loadStats() {
+            Promise.all([
+                fetch(`${BASE_URL}/health`),
+                fetch(`${BASE_URL}/admin/devices`)
+            ]).then(responses => Promise.all(responses.map(r => r.json())))
+              .then(([health, devices]) => {
+                const totalDevices = devices.length;
+                const totalTokens = devices.reduce((sum, d) => sum + (d.tokens || 0), 0);
+                const pendingCount = health.pendingCount || 0;
+                const deliveredCount = health.deliveredCount || 0;
+
+                statsGrid.innerHTML = `
+                    <div class="stat-card">
+                        <div class="stat-number">${pendingCount}</div>
+                        <div>Pending Verifications</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-number">${totalDevices}</div>
+                        <div>Total Devices</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-number">${totalTokens.toFixed(2)}</div>
+                        <div>Total Tokens (ST)</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-number">${deliveredCount}</div>
+                        <div>Delivered Transactions</div>
+                    </div>
+                `;
+            }).catch(err => {
+                console.error('Stats load error:', err);
+                statsGrid.innerHTML = '<p class="message error">Failed to load stats</p>';
+            });
+        }
+
+        // Load Devices
+        function loadDevices() {
+            fetch(`${BASE_URL}/admin/devices`, {
+                headers: {
+                    'X-API-Key': apiKey
+                }
+            })
+                .then(res => res.json())
+                .then(devices => {
+                    const tbody = document.querySelector('#devices-table tbody');
+                    tbody.innerHTML = '';
+                    if (devices.length === 0) {
+                        tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; padding: 20px;">No devices registered</td></tr>';
+                        return;
+                    }
+                    devices.forEach(device => {
+                        const row = tbody.insertRow();
+                        row.innerHTML = `
+                            <td>${device.device_id}</td>
+                            <td>${device.wallet_id}</td>
+                            <td>${device.tokens || 0}</td>
+                            <td>${device.account_tweaked ? 'Yes' : 'No'}</td>
+                            <td>${device.app_update_available ? 'Yes' : 'No'}</td>
+                            <td>${device.update_link || 'N/A'}</td>
+                            <td>
+                                <button class="btn" onclick="resetDevice('${device.device_id}')">Reset</button>
+                                <button class="btn btn-secondary" onclick="toggleFlag('${device.device_id}', 'account_tweaked')">Toggle Tweak</button>
+                            </td>
+                        `;
+                    });
+                }).catch(err => {
+                    console.error('Devices load error:', err);
+                    document.querySelector('#devices-table tbody').innerHTML = '<tr><td colspan="7" class="message error">Failed to load devices</td></tr>';
+                });
+        }
+
+        // Load Pendings
+        function loadPendings() {
+            fetch(`${BASE_URL}/admin/view-pending`, {
+                headers: {
+                    'X-API-Key': apiKey
+                }
+            })
+                .then(res => res.json())
+                .then(data => {
+                    const tbody = document.querySelector('#pendings-table tbody');
+                    tbody.innerHTML = '';
+                    if (data.pendings.length === 0) {
+                        tbody.innerHTML = '<tr><td colspan="11" style="text-align: center; padding: 20px;">No pending transactions</td></tr>';
+                        return;
+                    }
+                    data.pendings.forEach(pending => {
+                        const row = tbody.insertRow();
+                        const customerSubmitted = pending.customerSubmitted ? '<span class="status-badge submitted-yes">Yes</span>' : '<span class="status-badge submitted-no">No</span>';
+                        const pairSubmitted = pending.pairSubmitted ? '<span class="status-badge submitted-yes">Yes</span>' : '<span class="status-badge submitted-no">No</span>';
+                        const tweakerSubmitted = pending.tweakerSubmitted ? '<span class="status-badge submitted-yes">Yes</span>' : '<span class="status-badge submitted-no">No</span>';
+                        const statusBadge = {
+                            'pending_admin': '<span class="status-badge status-pending">Pending Admin</span>',
+                            'verified': '<span class="status-badge status-verified">Verified</span>',
+                            'delivered': '<span class="status-badge status-delivered">Delivered</span>'
+                        }[pending.deliveryStatus] || `<span class="status-badge status-pending">${pending.deliveryStatus}</span>`;
+                        row.innerHTML = `
+                            <td>${pending.peerId}</td>
+                            <td>${pending.txnId || 'N/A'}</td>
+                            <td>${pending.itemType}</td>
+                            <td>${(pending.kshAmount || 0).toFixed(2)} KSH</td>
+                            <td>${(pending.stPrice || 0).toFixed(2)} ST</td>
+                            <td>${statusBadge}</td>
+                            <td>${customerSubmitted}</td>
+                            <td>${pairSubmitted}</td>
+                            <td>${tweakerSubmitted}</td>
+                            <td>${new Date(pending.createdAt).toLocaleString()}</td>
+                            <td>
+                                <button class="btn" onclick="openAssignModal('${pending.peerId}')" ${pending.deliveryStatus !== 'pending_admin' ? 'disabled' : ''}>Assign Tweaker</button>
+                                <button class="btn" onclick="openUploadPairModal('${pending.txnId}')" ${pending.deliveryStatus !== 'awaiting_pair' ? 'disabled' : ''}>Upload Pair</button>
+                                <button class="btn" onclick="confirmLoad('${pending.peerId}')" ${pending.deliveryStatus !== 'pending_admin' ? 'disabled' : ''}>Confirm Load</button>
+                                <button class="btn btn-secondary" onclick="openMarkModal('${pending.peerId}')" ${pending.deliveryStatus !== 'pending_admin' ? 'disabled' : ''}>Mark Delivered</button>
+                            </td>
+                        `;
+                    });
+                }).catch(err => {
+                    console.error('Pendings load error:', err);
+                    document.querySelector('#pendings-table tbody').innerHTML = '<tr><td colspan="11" class="message error">Failed to load pendings</td></tr>';
+                });
+        }
+
+        // Load General Transactions (from all devices)
+        function loadTransactions() {
+            // Note: Add /admin/transactions endpoint to backend if needed; for now, placeholder
+            fetch(`${BASE_URL}/admin/transactions`) // Assume endpoint exists or implement
+                .then(res => res.json())
+                .then(transactions => {
+                    const tbody = document.querySelector('#transactions-table tbody');
+                    tbody.innerHTML = '';
+                    if (transactions.length === 0) {
+                        tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; padding: 20px;">No transactions</td></tr>';
+                        return;
+                    }
+                    transactions.forEach(txn => {
+                        const row = tbody.insertRow();
+                        row.innerHTML = `
+                            <td>${txn.id}</td>
+                            <td>${txn.device_id}</td>
+                            <td>${txn.type}</td>
+                            <td>${txn.amount}</td>
+                            <td>${txn.item || 'N/A'}</td>
+                            <td>${new Date(txn.created_at).toLocaleString()}</td>
+                        `;
+                    });
+                }).catch(err => {
+                    console.error('Transactions load error:', err);
+                    document.querySelector('#transactions-table tbody').innerHTML = '<tr><td colspan="6" class="message error">Failed to load transactions</td></tr>';
+                });
+            }
+        
+        // Load Items
+        function loadItems() {
+            fetch(`${BASE_URL}/admin/items`)
+                .then(res => res.json())
+                .then(items => {
+                    const tbody = document.querySelector('#items-table tbody');
+                    tbody.innerHTML = '';
+                    if (items.length === 0) {
+                        tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; padding: 20px;">No items</td></tr>';
+                        return;
+                    }
+                    items.forEach(item => {
+                        const row = tbody.insertRow();
+                        row.innerHTML = `
+                            <td>${item.id}</td>
+                            <td>${item.name}</td>
+                            <td>${item.description || 'N/A'}</td>
+                            <td>${item.price} ST</td>
+                            <td><img src="${item.image || ''}" alt="${item.name}" style="width: 50px; height: 50px; object-fit: cover;" onerror="this.src='data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNTAiIGhlaWdodD0iNTAiIHZpZXdCb3g9IjAgMCA1MCA1MCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPHJlY3Qgd2lkdGg9IjUwIiBoZWlnaHQ9IjUwIiBmaWxsPSIjZGRkIi8+Cjx0ZXh0IHg9IjI1IiB5PSIyNSIgZmlsbD0iIzk5OSIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZHk9Ii4zZW0iPk5vIEltYWdlPC90ZXh0Pgo8L3N2Zz4K'"></td>
+                            <td>${item.category || 'General'}</td>
+                        `;
+                    });
+                }).catch(err => {
+                    console.error('Items load error:', err);
+                    document.querySelector('#items-table tbody').innerHTML = '<tr><td colspan="6" class="message error">Failed to load items</td></tr>';
+                });
+        }
+
+        // Load Deliveries
+        function loadDeliveries() {
+            fetch(`${BASE_URL}/admin/deliveries`, {
+                headers: {
+                    'X-API-Key': apiKey
+                }
+            })
+                .then(res => res.json())
+                .then(deliveries => {
+                    const tbody = document.querySelector('#deliveries-table tbody');
+                    tbody.innerHTML = '';
+                    if (deliveries.length === 0) {
+                        tbody.innerHTML = '<tr><td colspan="9" style="text-align: center; padding: 20px;">No deliveries</td></tr>';
+                        return;
+                    }
+                    deliveries.forEach(delivery => {
+                        const row = tbody.insertRow();
+                        const twLocation = delivery.tweaker_lat ? `${delivery.tweaker_lat.toFixed(4)}, ${delivery.tweaker_lon.toFixed(4)}` : 'Unknown';
+                        const indicator = delivery.tweaker_lat ? '<span class="pulsing-indicator"></span>' : '';
+                        row.innerHTML = `
+                            <td>${delivery.id}</td>
+                            <td>${delivery.customer_device_id}</td>
+                            <td>${delivery.tweaker_device_id || 'Unassigned'}</td>
+                            <td>${delivery.customer_lat ? `${delivery.customer_lat.toFixed(4)}, ${delivery.customer_lon.toFixed(4)}` : 'Unknown'}</td>
+                            <td>${twLocation}${indicator}</td>
+                            <td>${delivery.status}</td>
+                            <td>${delivery.zapped ? 'Yes' : 'No'}</td>
+                            <td>${delivery.distance ? delivery.distance.toFixed(2) + 'm' : 'N/A'}</td>
+                            <td>${new Date(delivery.timestamp).toLocaleString()}</td>
+                        `;
+                    });
+                }).catch(err => {
+                    console.error('Deliveries load error:', err);
+                    document.querySelector('#deliveries-table tbody').innerHTML = '<tr><td colspan="9" class="message error">Failed to load deliveries</td></tr>';
+                });
+        }
+        
+            // Modals and Actions
+            function openAssignModal(peerId) {
+                document.getElementById('assign-peerId').value = peerId;
+                document.getElementById('assign-modal').style.display = 'block';
+            }
+
+        function performAssign() {
+            const peerId = document.getElementById('assign-peerId').value;
+            const tweakerId = document.getElementById('assign-tweakerId').value;
+            const itemType = document.getElementById('assign-itemType').value;
+            if (!tweakerId) return showMessage('Enter tweaker ID', 'error');
+            fetch(`${BASE_URL}/admin/assign-tweaker/${peerId}`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-API-Key': apiKey
+                },
+                body: JSON.stringify({ tweakerId, itemType })
+            }).then(res => res.json()).then(data => {
+                if (data.success) {
+                    showMessage('Tweaker assigned successfully', 'success');
+                    loadPendings();
+                } else {
+                    showMessage(data.error || 'Assign failed', 'error');
+                }
+            }).catch(err => showMessage('Assign error: ' + err.message, 'error'));
+            closeModal('assign-modal');
+        }
+
+        function openUploadPairModal(txnId) {
+            document.getElementById('pair-txnId').value = txnId;
+            document.getElementById('pair-rawText').value = '';
+            document.getElementById('pair-modal').style.display = 'block';
+        }
+
+        function performUploadPair() {
+            const txnId = document.getElementById('pair-txnId').value;
+            const rawText = document.getElementById('pair-rawText').value.trim();
+            if (!rawText) return showMessage('Enter receiver SMS', 'error');
+            try {
+                const receipt = parsePairSMS(rawText); // Use the parse function
+                fetch(`${BASE_URL}/admin/upload-pair`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-API-Key': apiKey
+                    },
+                    body: JSON.stringify({ receipt })
+                }).then(res => res.json()).then(data => {
+                    if (data.success) {
+                        showMessage('Pair uploaded successfully', 'success');
+                        loadPendings();
+                    } else {
+                        showMessage(data.error || 'Upload failed', 'error');
+                    }
+                }).catch(err => showMessage('Upload error: ' + err.message, 'error'));
+            } catch (e) {
+                showMessage(e.message, 'error');
+            }
+            closeModal('pair-modal');
+        }
+
+        function openMarkModal(peerId) {
+            document.getElementById('mark-peerId').value = peerId;
+            document.getElementById('mark-modal').style.display = 'block';
+        }
+
+        function performMark() {
+            const peerId = document.getElementById('mark-peerId').value;
+            fetch(`${BASE_URL}/mark-delivered/${peerId}`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-API-Key': apiKey
+                },
+                body: JSON.stringify({ role: 'admin' })
+            }).then(res => res.json()).then(data => {
+                if (data.success) {
+                    showMessage('Marked as delivered successfully', 'success');
+                    loadPendings();
+                } else {
+                    showMessage(data.error || 'Mark failed', 'error');
+                }
+            }).catch(err => showMessage('Mark error: ' + err.message, 'error'));
+            closeModal('mark-modal');
+        }
+
+        function confirmLoad(peerId) {
+            if (confirm(`Confirm load for ${peerId}?`)) {
+                fetch(`${BASE_URL}/admin/confirm-load/${peerId}`, {
+                    method: 'POST',
+                    headers: {
+                        'X-API-Key': apiKey
+                    }
+                })
+                    .then(res => res.json())
+                    .then(data => {
+                        if (data.success) {
+                            showMessage('Load confirmed: ' + data.message, 'success');
+                            loadPendings();
+                            loadStats();
+                        } else {
+                            showMessage(data.error || 'Confirm failed', 'error');
+                        }
+                    }).catch(err => showMessage('Confirm error: ' + err.message, 'error'));
+            }
+        }
+
+        function resetDevice(deviceId) {
+            if (confirm(`Reset device ${deviceId}? This will clear tokens and transactions.`)) {
+                fetch(`${BASE_URL}/admin/reset-device/${deviceId}`, {
+                    method: 'POST',
+                    headers: {
+                        'X-API-Key': apiKey
+                    }
+                })
+                    .then(res => res.json())
+                    .then(data => {
+                        if (data.success) {
+                            showMessage('Device reset successfully', 'success');
+                            loadDevices();
+                            loadStats();
+                        } else {
+                            showMessage(data.error || 'Reset failed', 'error');
+                        }
+                    }).catch(err => showMessage('Reset error: ' + err.message, 'error'));
+            }
+        }
+
+        function toggleFlag(deviceId, flag) {
+            fetch(`${BASE_URL}/api/${flag.includes('tweaked') ? 'set' : 'reset'}-flags/${deviceId}`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-API-Key': apiKey
+                },
+                body: JSON.stringify({ [flag]: true })
+            }).then(res => res.json()).then(data => {
+                if (data.success) {
+                    showMessage(`Flag ${flag} toggled`, 'success');
+                    loadDevices();
+                } else {
+                    showMessage(data.error || 'Toggle failed', 'error');
+                }
+            }).catch(err => showMessage('Toggle error: ' + err.message, 'error'));
+        }
+
+        function fullReset() {
+            if (confirm('Full DB reset? This clears ALL data!')) {
+                fetch(`${BASE_URL}/admin/reset-state`, {
+                    method: 'POST',
+                    headers: {
+                        'X-API-Key': apiKey
+                    }
+                })
+                    .then(res => res.json())
+                    .then(data => {
+                        if (data.success) {
+                            showMessage('Full DB reset complete', 'success');
+                            loadPendings();
+                            loadDevices();
+                            loadStats();
+                        } else {
+                            showMessage(data.error || 'Reset failed', 'error');
+                        }
+                    }).catch(err => showMessage('Full reset error: ' + err.message, 'error'));
+            }
+        }
+
+        function clearDelivered() {
+            if (confirm('Clear all delivered pendings?')) {
+                fetch(`${BASE_URL}/admin/clear`, {
+                    method: 'POST',
+                    headers: {
+                        'X-API-Key': apiKey
+                    }
+                })
+                    .then(res => res.json())
+                    .then(data => {
+                        if (data.success) {
+                            showMessage(`Cleared ${data.cleared} delivered pendings`, 'success');
+                            loadPendings();
+                        } else {
+                            showMessage(data.error || 'Clear failed', 'error');
+                        }
+                    }).catch(err => showMessage('Clear error: ' + err.message, 'error'));
+            }
+        }
+
+        function closeModal(modalId) {
+            document.getElementById(modalId).style.display = 'none';
+        }
+
+        function showMessage(message, type) {
+            const msgDiv = document.createElement('div');
+            msgDiv.className = `message ${type}`;
+            msgDiv.textContent = message;
+            document.querySelector('.container').insertBefore(msgDiv, document.querySelector('.container').firstChild);
+            setTimeout(() => msgDiv.remove(), type === 'error' ? 10000 : 5000);
+        }
+
+        // Pair SMS Parser (aligned with Flutter's PaymentParser)
+        function parsePairSMS(rawText) {
+            try {
+                // Transaction ID: Leading alphanumeric before "Confirmed"
+                const txnIdRegex = /^([A-Z0-9]+)\s+Confirmed/;
+                const txnIdMatch = txnIdRegex.exec(rawText);
+                const txnId = txnIdMatch ? txnIdMatch[1] : null;
+
+                // Amount: Flexible for "Ksh200.00" or "Ksh 200.00"
+                const amountRegex = /Ksh\s*([\d,]+(?:\.\d{0,2})?)/;
+                const amountMatch = amountRegex.exec(rawText);
+                const amount = amountMatch ? parseFloat(amountMatch[1].replace(/,/g, '')) : null;
+
+                // Date + Time: Handle "08/20 at 8:38 PM" (MM/DD at H:MM AM/PM)
+                const dateRegex = /on\s(\d{1,2}\/\d{1,2})\s+at\s(\d{1,2}:\d{2}\s*[AP]M)/;
+                const dateMatch = dateRegex.exec(rawText);
+                const createdAt = dateMatch ? `${dateMatch[1]} ${dateMatch[2]}` : null;
+
+                if (!txnId || amount === null) {
+                    throw new Error('Invalid pair SMS format');
+                }
+
+                return {
+                    txn_id: txnId,
+                    amount: amount,
+                    created_at: createdAt,
+                    raw_text: rawText
+                };
+            } catch (e) {
+                throw new Error('Failed to parse pair SMS. Please check the format.');
+            }
+        }
+
+        // Initialize on load
+        document.addEventListener('DOMContentLoaded', initDashboard);
+
+        // Auto-refresh every 10s
+        setInterval(() => {
+            loadStats();
+            loadPendings();
+            loadItems();
+            loadDeliveries();
+        }, 10000);
+    </script>
+</body>
+</html>

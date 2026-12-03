@@ -1,0 +1,682 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin PWA Setup - Loca V6</title>
+    <meta name="theme-color" content="#EC5D10">
+    <link rel="manifest" href="admin-manifest.json">
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+            color: #333;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+
+        .auth-card {
+            max-width: 500px;
+            width: 90%;
+            margin: 0 auto;
+            background: rgba(255, 255, 255, 0.95);
+            border-radius: 15px;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.1);
+            overflow: hidden;
+            text-align: center;
+        }
+
+        .header {
+            background: rgba(255, 255, 255, 0.95);
+            padding: 20px;
+            border-radius: 15px;
+            margin-bottom: 30px;
+            text-align: center;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.1);
+        }
+
+        .header h1 {
+            color: #ec5d10;
+            margin: 0;
+            font-size: 2.5em;
+        }
+
+        .header p {
+            color: #666;
+            margin: 5px 0 0;
+        }
+
+        .content {
+            background: white;
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
+            padding: 30px 20px;
+        }
+
+        .step-indicator {
+            display: flex;
+            justify-content: center;
+            margin-bottom: 30px;
+        }
+
+        .step {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            background: #e9ecef;
+            color: #6c757d;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            margin: 0 5px;
+            position: relative;
+        }
+
+        .step.active {
+            background: #EC5D10;
+            color: white;
+        }
+
+        .step.completed {
+            background: #28a745;
+            color: white;
+        }
+
+        .step::after {
+            content: '';
+            position: absolute;
+            top: 50%;
+            left: 100%;
+            width: 20px;
+            height: 2px;
+            background: #e9ecef;
+            transform: translateY(-50%);
+        }
+
+        .step:last-child::after {
+            display: none;
+        }
+
+        .qr-section {
+            margin: 20px 0;
+        }
+
+        .qr-container {
+            width: 250px;
+            height: 250px;
+            margin: 0 auto 20px;
+            border: 3px solid #EC5D10;
+            border-radius: 15px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: #f8f9fa;
+        }
+
+        .qr-placeholder {
+            font-size: 14px;
+            color: #6c757d;
+            text-align: center;
+        }
+
+        .instruction {
+            background: #f8f9fa;
+            padding: 15px;
+            border-radius: 10px;
+            margin: 20px 0;
+            border-left: 4px solid #EC5D10;
+        }
+
+        .instruction h3 {
+            color: #EC5D10;
+            margin-bottom: 8px;
+            font-size: 16px;
+        }
+
+        .instruction p {
+            font-size: 14px;
+            line-height: 1.5;
+        }
+
+        .btn {
+            background: linear-gradient(90deg, #EC5D10, #f28c38);
+            color: white;
+            border: none;
+            padding: 15px 30px;
+            border-radius: 25px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: transform 0.2s, box-shadow 0.2s;
+            margin: 10px;
+            min-width: 200px;
+        }
+
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 20px rgba(236, 93, 16, 0.3);
+        }
+
+        .btn:disabled {
+            background: #6c757d;
+            cursor: not-allowed;
+            transform: none;
+            box-shadow: none;
+        }
+
+        .status {
+            padding: 10px;
+            border-radius: 8px;
+            margin: 10px 0;
+            font-weight: 500;
+        }
+
+        .status.info {
+            background: #d1ecf1;
+            color: #0c5460;
+        }
+
+        .status.success {
+            background: #d4edda;
+            color: #155724;
+        }
+
+        .status.error {
+            background: #f8d7da;
+            color: #721c24;
+        }
+
+        .hidden {
+            display: none;
+        }
+
+        @media (max-width: 768px) {
+            body {
+                padding: 10px;
+                font-size: 14px;
+            }
+            .container {
+                padding: 0;
+            }
+            .header {
+                padding: 15px;
+                margin-bottom: 20px;
+            }
+            .header h1 {
+                font-size: 1.8em;
+            }
+            .header p {
+                font-size: 14px;
+            }
+            .auth-card {
+                margin: 0;
+                width: 100%;
+            }
+            .content {
+                padding: 20px 15px;
+            }
+            .step-indicator {
+                margin-bottom: 20px;
+            }
+            .step {
+                width: 35px;
+                height: 35px;
+                font-size: 14px;
+            }
+            .btn {
+                padding: 12px 20px;
+                font-size: 14px;
+                min-width: 180px;
+            }
+            .qr-container {
+                width: 200px;
+                height: 200px;
+            }
+        }
+
+        @media (max-width: 480px) {
+            body {
+                padding: 5px;
+            }
+            .header {
+                padding: 10px;
+            }
+            .header h1 {
+                font-size: 1.5em;
+            }
+            .content {
+                padding: 15px 10px;
+            }
+            .btn {
+                padding: 10px 15px;
+                font-size: 12px;
+                min-width: 150px;
+            }
+            .qr-container {
+                width: 180px;
+                height: 180px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🔐 Admin Access</h1>
+            <p>Secure Progressive Web App Installation</p>
+        </div>
+
+        <div class="auth-card">
+            <div class="content">
+            <div class="step-indicator">
+                <div class="step active" id="step1">1</div>
+                <div class="step" id="step2">2</div>
+                <div class="step" id="step3">3</div>
+                <div class="step" id="step4">4</div>
+            </div>
+
+            <div id="phase1" class="phase">
+                <div class="instruction">
+                    <h3>Phase 1: Device Authentication</h3>
+                    <p>Scan the QR code below to authenticate your device and establish a secure connection.</p>
+                </div>
+
+                <div class="qr-section">
+                    <div class="qr-container">
+                        <div id="qr-code" class="qr-placeholder">
+                            <div>Generating QR Code...</div>
+                            <div style="font-size: 12px; margin-top: 10px;">Please wait</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="status-message" class="status info">
+                    Waiting for QR code generation...
+                </div>
+
+                <button class="btn" id="scan-btn" onclick="startScanning()">
+                    📱 Start Camera Scan
+                </button>
+            </div>
+
+            <div id="phase2" class="phase hidden">
+                <div class="instruction">
+                    <h3>Phase 2: PWA Installation</h3>
+                    <p>Install the Admin Dashboard as a Progressive Web App for enhanced security and offline access.</p>
+                </div>
+
+                <button class="btn" id="install-btn" onclick="installPWA()">
+                    📥 Install PWA
+                </button>
+
+                <div id="install-status" class="status info hidden">
+                    Click "Install PWA" to continue...
+                </div>
+            </div>
+
+            <div id="phase3" class="phase hidden">
+                <div class="instruction">
+                    <h3>Phase 3: Authentication Setup</h3>
+                    <p>Complete multi-factor authentication to access the admin dashboard.</p>
+                </div>
+
+                <button class="btn" id="auth-btn" onclick="startAuthentication()">
+                    🔐 Start Authentication
+                </button>
+
+                <div id="auth-status" class="status info hidden">
+                    Authentication required...
+                </div>
+            </div>
+
+            <div id="phase4" class="phase hidden">
+                <div class="instruction">
+                    <h3>Phase 4: Access Granted</h3>
+                    <p>Welcome to the secure admin dashboard. Your session will require periodic re-authentication.</p>
+                </div>
+
+                <button class="btn" id="dashboard-btn" onclick="openDashboard()">
+                    🚀 Open Dashboard
+                </button>
+
+                <div id="session-status" class="status success hidden">
+                    Session active - Auto re-authentication enabled
+                </div>
+            </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // PWA Installation variables
+        let deferredPrompt;
+        let currentPhase = 1;
+        let qrCodeData = null;
+        let sessionToken = null;
+        let certificateValidated = false;
+
+        // Phase management
+        function showPhase(phaseNumber) {
+            // Hide all phases
+            document.querySelectorAll('.phase').forEach(phase => {
+                phase.classList.add('hidden');
+            });
+
+            // Show target phase
+            document.getElementById(`phase${phaseNumber}`).classList.remove('hidden');
+
+            // Update step indicators
+            document.querySelectorAll('.step').forEach((step, index) => {
+                const stepNum = index + 1;
+                step.classList.remove('active', 'completed');
+                if (stepNum < phaseNumber) {
+                    step.classList.add('completed');
+                } else if (stepNum === phaseNumber) {
+                    step.classList.add('active');
+                }
+            });
+
+            currentPhase = phaseNumber;
+        }
+
+        // Phase 1: QR Code Generation and Scanning
+        async function generateQRCode() {
+            try {
+                const response = await fetch('/api/generate-admin-qr', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    }
+                });
+
+                if (!response.ok) {
+                    throw new Error('Failed to generate QR code');
+                }
+
+                const data = await response.json();
+                qrCodeData = data.qrData;
+
+                // Generate visual QR code
+                const qrContainer = document.getElementById('qr-code');
+                qrContainer.innerHTML = '';
+
+                // Simple QR-like visual (in production, use a proper QR library)
+                const canvas = document.createElement('canvas');
+                canvas.width = 200;
+                canvas.height = 200;
+                const ctx = canvas.getContext('2d');
+
+                // Create a simple pattern
+                ctx.fillStyle = '#000000';
+                for (let i = 0; i < 10; i++) {
+                    for (let j = 0; j < 10; j++) {
+                        if (Math.random() > 0.5) {
+                            ctx.fillRect(i * 20, j * 20, 20, 20);
+                        }
+                    }
+                }
+
+                // Add text
+                ctx.fillStyle = '#EC5D10';
+                ctx.font = '12px Arial';
+                ctx.textAlign = 'center';
+                ctx.fillText('ADMIN', 100, 90);
+                ctx.fillText('ACCESS', 100, 110);
+
+                qrContainer.appendChild(canvas);
+
+                updateStatus('QR code generated successfully. Click "Start Camera Scan" to authenticate.', 'info');
+
+            } catch (error) {
+                console.error('QR generation error:', error);
+                updateStatus('Failed to generate QR code. Please refresh and try again.', 'error');
+            }
+        }
+
+        function startScanning() {
+            // In a real implementation, this would access the camera
+            // For demo purposes, simulate successful scan
+            updateStatus('Scanning... Please align QR code in camera view.', 'info');
+
+            setTimeout(() => {
+                // Simulate successful certificate validation
+                certificateValidated = true;
+                updateStatus('Device authenticated successfully! Proceeding to PWA installation.', 'success');
+
+                setTimeout(() => {
+                    showPhase(2);
+                }, 2000);
+            }, 3000);
+        }
+
+        // Phase 2: PWA Installation
+        window.addEventListener('beforeinstallprompt', (e) => {
+            e.preventDefault();
+            deferredPrompt = e;
+
+            const installBtn = document.getElementById('install-btn');
+            installBtn.disabled = false;
+            document.getElementById('install-status').classList.remove('hidden');
+            document.getElementById('install-status').textContent = 'PWA ready for installation!';
+            document.getElementById('install-status').className = 'status success';
+        });
+
+        async function installPWA() {
+            if (!deferredPrompt) {
+                updateStatus('PWA installation not available. Please use a compatible browser.', 'error');
+                return;
+            }
+
+            const installBtn = document.getElementById('install-btn');
+            installBtn.disabled = true;
+            installBtn.textContent = 'Installing...';
+
+            try {
+                const result = await deferredPrompt.prompt();
+                const choiceResult = await deferredPrompt.userChoice;
+
+                if (choiceResult.outcome === 'accepted') {
+                    updateStatus('PWA installed successfully! Proceeding to authentication.', 'success');
+                    setTimeout(() => {
+                        showPhase(3);
+                    }, 2000);
+                } else {
+                    installBtn.disabled = false;
+                    installBtn.textContent = '📥 Install PWA';
+                    updateStatus('PWA installation cancelled. Please try again.', 'error');
+                }
+
+                deferredPrompt = null;
+            } catch (error) {
+                console.error('Installation error:', error);
+                installBtn.disabled = false;
+                installBtn.textContent = '📥 Install PWA';
+                updateStatus('Installation failed. Please try again.', 'error');
+            }
+        }
+
+        // Phase 3: Authentication
+        async function startAuthentication() {
+            updateStatus('Initializing authentication...', 'info');
+
+            try {
+                // Step 1: JWT Authentication
+                const jwtResponse = await fetch('/api/admin-auth/jwt', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        certificateValidated: certificateValidated
+                    })
+                });
+
+                if (!jwtResponse.ok) {
+                    throw new Error('JWT authentication failed');
+                }
+
+                const jwtData = await jwtResponse.json();
+                sessionToken = jwtData.token;
+
+                updateStatus('JWT authentication successful. Proceeding to certificate validation...', 'success');
+
+                // Step 2: Certificate Validation (already done in phase 1)
+                await new Promise(resolve => setTimeout(resolve, 1000));
+
+                updateStatus('Certificate validation confirmed. Starting WebAuthn...', 'success');
+
+                // Step 3: WebAuthn Fingerprint Authentication
+                if ('credentials' in navigator && 'create' in navigator.credentials) {
+                    const publicKeyCredentialCreationOptions = {
+                        challenge: new Uint8Array(32),
+                        rp: {
+                            name: 'Loca V6 Admin',
+                            id: window.location.hostname
+                        },
+                        user: {
+                            id: new Uint8Array(16),
+                            name: 'admin',
+                            displayName: 'Admin User'
+                        },
+                        pubKeyCredParams: [{
+                            type: 'public-key',
+                            alg: -7 // ES256
+                        }],
+                        authenticatorSelection: {
+                            authenticatorAttachment: 'platform',
+                            userVerification: 'required'
+                        },
+                        timeout: 60000
+                    };
+
+                    const credential = await navigator.credentials.create({
+                        publicKey: publicKeyCredentialCreationOptions
+                    });
+
+                    // Verify the credential with server
+                    const webauthnResponse = await fetch('/api/admin-auth/webauthn', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'Authorization': `Bearer ${sessionToken}`
+                        },
+                        body: JSON.stringify({
+                            credential: credential
+                        })
+                    });
+
+                    if (!webauthnResponse.ok) {
+                        throw new Error('WebAuthn verification failed');
+                    }
+
+                    updateStatus('All authentication methods successful! Access granted.', 'success');
+                    setTimeout(() => {
+                        showPhase(4);
+                    }, 2000);
+
+                } else {
+                    throw new Error('WebAuthn not supported');
+                }
+
+            } catch (error) {
+                console.error('Authentication error:', error);
+                updateStatus(`Authentication failed: ${error.message}. Please try again.`, 'error');
+            }
+        }
+
+        // Phase 4: Dashboard Access
+        function openDashboard() {
+            // Start session management
+            startSessionManagement();
+
+            // Open dashboard
+            window.location.href = 'dashboard.html';
+        }
+
+        function startSessionManagement() {
+            // Set up periodic re-authentication (every 3 hours)
+            setInterval(async () => {
+                try {
+                    // Trigger WebAuthn re-authentication
+                    const reauthResponse = await fetch('/api/admin-auth/reauth', {
+                        method: 'POST',
+                        headers: {
+                            'Authorization': `Bearer ${sessionToken}`
+                        }
+                    });
+
+                    if (!reauthResponse.ok) {
+                        // Session expired, redirect to landing
+                        window.location.reload();
+                        return;
+                    }
+
+                    const reauthData = await reauthResponse.json();
+
+                    // Trigger WebAuthn challenge
+                    const assertion = await navigator.credentials.get({
+                        publicKey: reauthData.challenge
+                    });
+
+                    // Verify re-authentication
+                    await fetch('/api/admin-auth/verify-reauth', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'Authorization': `Bearer ${sessionToken}`
+                        },
+                        body: JSON.stringify({
+                            assertion: assertion
+                        })
+                    });
+
+                    console.log('Session re-authenticated successfully');
+
+                } catch (error) {
+                    console.error('Re-authentication failed:', error);
+                    // Force logout
+                    window.location.reload();
+                }
+            }, 3 * 60 * 60 * 1000); // 3 hours
+        }
+
+        // Utility functions
+        function updateStatus(message, type) {
+            const statusDiv = document.getElementById('status-message');
+            if (statusDiv) {
+                statusDiv.textContent = message;
+                statusDiv.className = `status ${type}`;
+            }
+        }
+
+        // Initialize
+        document.addEventListener('DOMContentLoaded', function() {
+            generateQRCode();
+        });
+
+        // Service Worker Registration (for PWA)
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('admin-sw.js')
+                    .then(registration => {
+                        console.log('Admin Service Worker registered');
+                    })
+                    .catch(error => {
+                        console.log('Admin Service Worker registration failed:', error);
+                    });
+            });
+        }
+    </script>
+</body>
+</html>

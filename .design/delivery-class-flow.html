@@ -1,0 +1,453 @@
+<title>Delivery Class Flow</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700&family=Public+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+  /* Layout: a single vertical spine — three role lanes, then the card-morph
+     strip, then the category fork. Palette taken from the app's own Figma
+     tokens (page3.dart _kAccent / _kCardFill / _kPlaceholder), not re-derived. */
+  :root {
+    --accent: #EC5D10;
+    --card: #F8EEE4;
+    --placeholder: #D9D9D9;
+    --bg: #FBF8F5;
+    --surface: #FFFFFF;
+    --fg: #231A14;
+    --muted: #7A6A5E;
+    --line: #E6DCD2;
+    --lock: #B3261E;
+    --ok: #2E6B45;
+    --display: 'Archivo', 'Helvetica Neue', sans-serif;
+    --body: 'Public Sans', system-ui, sans-serif;
+    --mono: 'IBM Plex Mono', ui-monospace, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --accent: #FF7A33;
+      --card: #2B211A;
+      --placeholder: #3D3129;
+      --bg: #151008;
+      --surface: #1E1710;
+      --fg: #F3E9E0;
+      --muted: #A89587;
+      --line: #342A22;
+      --lock: #F2897F;
+      --ok: #7BC79B;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --accent: #FF7A33;
+    --card: #2B211A;
+    --placeholder: #3D3129;
+    --bg: #151008;
+    --surface: #1E1710;
+    --fg: #F3E9E0;
+    --muted: #A89587;
+    --line: #342A22;
+    --lock: #F2897F;
+    --ok: #7BC79B;
+    color-scheme: dark;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--body);
+    line-height: 1.55;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    padding-block: 40px 72px;
+  }
+  .wrap { max-width: 920px; margin: 0 auto; display: flex; flex-direction: column; gap: 44px; }
+
+  h1 { font-family: var(--display); font-weight: 700; font-size: clamp(1.75rem, 5vw, 2.5rem);
+       letter-spacing: -0.02em; margin: 0; text-wrap: balance; }
+  h2 { font-family: var(--display); font-weight: 600; font-size: 1.15rem; margin: 0 0 4px;
+       letter-spacing: -0.01em; }
+  .eyebrow { font-family: var(--mono); font-size: .7rem; text-transform: uppercase;
+             letter-spacing: .14em; color: var(--accent); margin: 0; }
+  p { margin: 0; max-width: 64ch; }
+  .lede { color: var(--muted); font-size: 1.02rem; }
+  code { font-family: var(--mono); font-size: .86em; background: var(--card);
+         padding: 1px 5px; border-radius: 4px; }
+  section { display: flex; flex-direction: column; gap: 16px; }
+
+  /* ── spine ───────────────────────────────────────────── */
+  .spine { display: flex; flex-direction: column; gap: 0; }
+  .step { display: grid; grid-template-columns: 92px 1fr; gap: 16px; align-items: start;
+          padding-block: 14px; border-top: 1px solid var(--line); min-width: 0; }
+  .step:last-child { border-bottom: 1px solid var(--line); }
+  .lane { font-family: var(--mono); font-size: .66rem; text-transform: uppercase;
+          letter-spacing: .1em; padding: 4px 7px; border-radius: 999px; text-align: center;
+          align-self: start; white-space: nowrap; }
+  .lane.buyer { background: var(--accent); color: #fff; }
+  .lane.admin { background: var(--fg); color: var(--bg); }
+  .lane.agent { background: transparent; color: var(--accent);
+                box-shadow: inset 0 0 0 1.5px var(--accent); }
+  .step-body { min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+  .step-title { font-weight: 600; }
+  .step-note { color: var(--muted); font-size: .9rem; }
+  .ep { font-family: var(--mono); font-size: .78rem; color: var(--fg);
+        background: var(--card); border-radius: 5px; padding: 3px 7px;
+        display: inline-block; overflow-x: auto; max-width: 100%; }
+
+  /* ── card morph strip ────────────────────────────────── */
+  .strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 18px; }
+  .morph { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  .morph-label { font-family: var(--mono); font-size: .68rem; letter-spacing: .08em;
+                 text-transform: uppercase; color: var(--muted); }
+  .outer { background: var(--placeholder); border-radius: 12px; padding: 8px;
+           display: flex; flex-direction: column; gap: 8px; }
+  .beige { background: var(--card); border-radius: 9px; padding: 10px;
+           display: grid; grid-template-columns: 38px 1fr auto; gap: 9px; align-items: start; }
+  .thumb { width: 38px; height: 38px; border-radius: 7px; background: var(--placeholder); }
+  .desc { min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+  .desc .t { font-size: .8rem; font-weight: 600; line-height: 1.25; }
+  .desc .s { font-size: .68rem; color: var(--muted); }
+  .bar { height: 4px; border-radius: 999px; background: var(--placeholder); overflow: hidden; }
+  .bar > i { display: block; height: 100%; background: var(--accent); }
+  .badges { display: flex; flex-direction: column; gap: 5px; align-items: flex-end; }
+  .badge { font-family: var(--mono); font-size: .6rem; background: var(--accent); color: #fff;
+           border-radius: 999px; padding: 2px 6px; white-space: nowrap; }
+  .badge.ghost { background: transparent; color: var(--muted);
+                 box-shadow: inset 0 0 0 1px var(--muted); }
+  .btn { background: var(--accent); color: #fff; border-radius: 8px; text-align: center;
+         padding: 9px 8px; font-weight: 600; font-size: .82rem; }
+  .btn.wait { background: transparent; color: var(--muted);
+              box-shadow: inset 0 0 0 1.5px var(--placeholder); }
+  .btn.row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 0; background: none; }
+  .btn.row > span { background: var(--accent); color: #fff; border-radius: 8px;
+                    padding: 9px 4px; font-size: .74rem; }
+  .btn.row > span.msg { background: var(--fg); }
+  .btn.zap { background: var(--ok); }
+  .quota { font-family: var(--mono); font-size: .62rem; opacity: .85; }
+
+  /* ── fork table ──────────────────────────────────────── */
+  .tablewrap { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; min-width: 540px; font-size: .88rem; }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line);
+           vertical-align: top; }
+  th { font-family: var(--mono); font-size: .68rem; text-transform: uppercase;
+       letter-spacing: .1em; color: var(--muted); font-weight: 500; }
+  td.cat { font-family: var(--mono); font-size: .78rem; white-space: nowrap; }
+  .pill { font-family: var(--mono); font-size: .66rem; border-radius: 999px;
+          padding: 2px 8px; white-space: nowrap; display: inline-block; }
+  .pill.locked { background: var(--lock); color: #fff; }
+  .pill.free { color: var(--muted); box-shadow: inset 0 0 0 1px var(--line); }
+  .pill.take { background: var(--ok); color: #fff; }
+
+  /* ── decisions ───────────────────────────────────────── */
+  .asks { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 14px; }
+  .ask { background: var(--surface); border: 1px solid var(--line); border-radius: 11px;
+         padding: 14px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .ask h3 { font-family: var(--display); font-size: .95rem; margin: 0; font-weight: 600; }
+  .ask p { font-size: .86rem; color: var(--muted); }
+  .ask .n { font-family: var(--mono); font-size: .66rem; color: var(--accent); }
+</style>
+
+<div class="wrap">
+
+  <header style="display:flex;flex-direction:column;gap:10px">
+    <p class="eyebrow">Wowzee · delivery class</p>
+    <h1>Walkie-talkie delivery, one flow for callback and physical</h1>
+    <p class="lede">Admin matches a porter to a purchase, inside the window that porter's TAC is
+      alive for. One job at a time: it settles when the customer zaps, the porter rests, then
+      becomes matchable again until the token expires. The two trade a rationed set of voice or
+      video clips — routed by chainz2, carried by the bucket, with no peer session to negotiate.</p>
+  </header>
+
+  <section>
+    <p class="eyebrow">The spine</p>
+    <h2>Three lanes, one session key</h2>
+    <p class="lede"><code>drop_txn_id</code> is created at match time and keys everything after
+      it — readiness, signaling, quota, zap.</p>
+
+    <div class="spine">
+      <div class="step">
+        <span class="lane buyer">Buyer</span>
+        <div class="step-body">
+          <span class="step-title">Taps Delivery on the purchase card</span>
+          <span class="step-note">No agent picker. The tap files a request and nothing else.</span>
+          <span class="ep">POST /delivery → delivery_table row</span>
+        </div>
+      </div>
+      <div class="step">
+        <span class="lane admin">Admin</span>
+        <div class="step-body">
+          <span class="step-title">Matches a porter from the dashboard</span>
+          <span class="step-note">The existing Assign Tweaker action. Only porters with a live
+            TAC, not already on a job, and out of rest.</span>
+          <span class="ep">GET /admin/deliveries → POST /api/delivery/physical/assign</span>
+        </div>
+      </div>
+      <div class="step">
+        <span class="lane agent">Porter</span>
+        <div class="step-body">
+          <span class="step-title">Sees a Drop Task card, marks ready</span>
+          <span class="step-note">Mirror of the buyer's card. Category rides along on the drop.</span>
+          <span class="ep">POST /api/delivery/physical/ready/&lt;drop&gt;</span>
+        </div>
+      </div>
+      <div class="step">
+        <span class="lane buyer">Both</span>
+        <div class="step-body">
+          <span class="step-title">Route opens</span>
+          <span class="step-note">Nothing to negotiate. chainz2 registers the pair and routes;
+            the micro-server does the IO at both ends, as it already does for media.</span>
+          <span class="ep">chainz2 routes · micro-server records, stores, serves</span>
+        </div>
+      </div>
+      <div class="step">
+        <span class="lane buyer">Both</span>
+        <div class="step-body">
+          <span class="step-title">Five clips each, then it closes</span>
+          <span class="step-note">Hold to talk. The blob goes to the bucket, a clip note announces
+            it, the counterpart pulls and plays it on the card. At zero only the zap is left.</span>
+          <span class="ep">clip_&lt;drop&gt;_&lt;seq&gt;.json + bucket object</span>
+        </div>
+      </div>
+      <div class="step">
+        <span class="lane buyer">Customer</span>
+        <div class="step-body">
+          <span class="step-title">Zaps to settle — always the customer</span>
+          <span class="step-note">The porter can never close their own job. Customer 5 ST,
+            porter 3 ST. Card drops back to a plain purchase.</span>
+          <span class="ep">POST /api/delivery/physical/zap/&lt;drop&gt; · buyer only</span>
+        </div>
+      </div>
+      <div class="step">
+        <span class="lane admin">System</span>
+        <div class="step-body">
+          <span class="step-title">Porter rests, then the window is rechecked</span>
+          <span class="step-note">Twenty minutes out of the pool. Rest ending is not availability —
+            the window must still be open with capacity left.</span>
+          <span class="ep">zap → rest 20m → recheck window → available</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <p class="eyebrow">The card</p>
+    <h2>One button, six shapes</h2>
+    <p class="lede">The established morph: gray wrapper, beige card, two badges, full-width action
+      beneath. Only the action changes — the same grammar the entertainment card already uses for
+      Start → Downloading → Play.</p>
+
+    <div class="strip">
+
+      <div class="morph">
+        <span class="morph-label">1 · idle</span>
+        <div class="outer">
+          <div class="beige">
+            <div class="thumb"></div>
+            <div class="desc">
+              <span class="t">Wireless Charger</span>
+              <span class="s">Delivery: Pr</span>
+              <span class="bar"><i style="width:0%"></i></span>
+            </div>
+            <div class="badges"><span class="badge">6st</span><span class="badge ghost">120st</span></div>
+          </div>
+          <div class="btn">Delivery</div>
+        </div>
+      </div>
+
+      <div class="morph">
+        <span class="morph-label">2 · requested</span>
+        <div class="outer">
+          <div class="beige">
+            <div class="thumb"></div>
+            <div class="desc">
+              <span class="t">Wireless Charger</span>
+              <span class="s">Waiting for a match</span>
+              <span class="bar"><i style="width:12%"></i></span>
+            </div>
+            <div class="badges"><span class="badge">6st</span><span class="badge ghost">120st</span></div>
+          </div>
+          <div class="btn wait">Finding a porter…</div>
+        </div>
+      </div>
+
+      <div class="morph">
+        <span class="morph-label">3 · matched</span>
+        <div class="outer">
+          <div class="beige">
+            <div class="thumb"></div>
+            <div class="desc">
+              <span class="t">Wireless Charger</span>
+              <span class="s">Porter assigned</span>
+              <span class="bar"><i style="width:30%"></i></span>
+            </div>
+            <div class="badges"><span class="badge">6st</span><span class="badge ghost">120st</span></div>
+          </div>
+          <div class="btn wait">Porter on the way</div>
+        </div>
+      </div>
+
+      <div class="morph">
+        <span class="morph-label">4 · talk</span>
+        <div class="outer">
+          <div class="beige">
+            <div class="thumb"></div>
+            <div class="desc">
+              <span class="t">Wireless Charger</span>
+              <span class="s">Channel open</span>
+              <span class="bar"><i style="width:55%"></i></span>
+            </div>
+            <div class="badges"><span class="badge">6st</span><span class="badge ghost">120st</span></div>
+          </div>
+          <div class="btn">Hold to Talk <span class="quota">· 5 left</span></div>
+        </div>
+      </div>
+
+      <div class="morph">
+        <span class="morph-label">5 · message waiting</span>
+        <div class="outer">
+          <div class="beige">
+            <div class="thumb" style="background:var(--fg)"></div>
+            <div class="desc">
+              <span class="t">Wireless Charger</span>
+              <span class="s">Clip from the porter</span>
+              <span class="bar"><i style="width:70%"></i></span>
+            </div>
+            <div class="badges"><span class="badge">6st</span><span class="badge ghost">120st</span></div>
+          </div>
+          <div class="btn row"><span class="msg">Message</span><span>Talk · 3</span></div>
+        </div>
+      </div>
+
+      <div class="morph">
+        <span class="morph-label">6 · customer's card</span>
+        <div class="outer">
+          <div class="beige">
+            <div class="thumb"></div>
+            <div class="desc">
+              <span class="t">Wireless Charger</span>
+              <span class="s">No clips left</span>
+              <span class="bar"><i style="width:100%"></i></span>
+            </div>
+            <div class="badges"><span class="badge">6st</span><span class="badge ghost">120st</span></div>
+          </div>
+          <div class="btn zap">Zap to complete</div>
+        </div>
+      </div>
+
+      <div class="morph">
+        <span class="morph-label">6b · porter's card</span>
+        <div class="outer">
+          <div class="beige">
+            <div class="thumb"></div>
+            <div class="desc">
+              <span class="t">Wireless Charger</span>
+              <span class="s">Drop Task · delivered</span>
+              <span class="bar"><i style="width:100%"></i></span>
+            </div>
+            <div class="badges"><span class="badge">3st</span><span class="badge ghost">—</span></div>
+          </div>
+          <div class="btn wait">Awaiting customer</div>
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+  <section>
+    <p class="eyebrow">Borrowed from the capsule market</p>
+    <h2>A sliding window, and a rest after each job</h2>
+    <p class="lede">Two parts taken, the rest left behind. The window bounds when a porter can be
+      matched; the rest period spaces the jobs inside it.</p>
+
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Capsule idea</th><th>Here</th><th></th></tr></thead>
+        <tbody>
+          <tr><td class="cat">capsule window</td><td>The porter's live TAC <em>is</em> the window — no second expiry model to build.</td><td><span class="pill take">taken</span></td></tr>
+          <tr><td class="cat">admission cap</td><td>One job per window, until the rest clears. No counter — three states and a token clock.</td><td><span class="pill take">taken</span></td></tr>
+          <tr><td class="cat">seller cooldown</td><td>After the customer zaps, the porter rests 20 minutes before rejoining the pool.</td><td><span class="pill take">taken</span></td></tr>
+          <tr><td class="cat">recheck on re-entry</td><td>Rest ending is not availability. Window open and capacity left are checked again.</td><td><span class="pill take">taken</span></td></tr>
+          <tr><td class="cat">expiry ≠ abandonment</td><td>Window close stops new matches; a live delivery still runs to its zap.</td><td><span class="pill take">taken</span></td></tr>
+          <tr><td class="cat">activation tokens</td><td>TAC and device identity already do this.</td><td><span class="pill free">left</span></td></tr>
+          <tr><td class="cat">offers, subscriptions</td><td>The L3 catalog is the market. The buyer already holds a purchase.</td><td><span class="pill free">left</span></td></tr>
+          <tr><td class="cat">orchestrator actor</td><td>Admin and chainz2 already fill that seat.</td><td><span class="pill free">left</span></td></tr>
+          <tr><td class="cat">11-event ledger</td><td>Trimmed to what the dashboard needs to referee a dispute.</td><td><span class="pill free">left</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <p class="lede"><strong>What makes it slide:</strong> one job at a time. Matchable → engaged →
+      resting → matchable, repeating until the TAC expires. The window is the token's own clock, so
+      nothing new expires and nothing new has to be counted.</p>
+
+    <p class="lede"><strong>What comes out:</strong> <code>flutter_webrtc</code>, STUN, the SDP/ICE
+      handshake and the <code>delivery_signals</code> table. chainz2 routes, the micro-server does
+      the IO, the bucket carries the blob — one more <code>clip_</code> kind beside
+      <code>tac_</code>. And because every clip now passes a server, the ration becomes enforceable
+      instead of advisory.</p>
+  </section>
+
+  <section>
+    <p class="eyebrow">The fork that closed</p>
+    <h2>Video belongs to the role, not the category</h2>
+    <p class="lede">With the customer holding the zap, video stopped being a policy the system
+      imposes and became the porter's own instrument for getting paid. So the lock comes off the
+      category list and the column goes uniform — which is the point.</p>
+
+    <div class="tablewrap">
+      <table>
+        <thead>
+          <tr><th>Category</th><th>Card label</th><th>The work</th><th>Video</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="cat">pr.physical_plus</td>
+            <td>Delivery: Pr</td>
+            <td>Porter business — a good carried to the customer, or a service rendered at their
+              place.</td>
+            <td><span class="pill locked">porter on</span></td>
+          </tr>
+          <tr>
+            <td class="cat">pu.callback</td>
+            <td>Callback</td>
+            <td>What a cyber clerk does — a form filled, a document printed, an application
+              lodged. The customer never attends.</td>
+            <td><span class="pill locked">porter on</span></td>
+          </tr>
+          <tr>
+            <td class="cat">pu.physical_plus</td>
+            <td>Delivery: Pu</td>
+            <td>Public porter work. No longer a special case.</td>
+            <td><span class="pill locked">porter on</span></td>
+          </tr>
+          <tr>
+            <td class="cat">type=drop</td>
+            <td>Drop Task</td>
+            <td>Not a fourth kind. The same session seen from the porter's wallet.</td>
+            <td><span class="pill locked">porter on</span></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <p class="eyebrow">Before anything is built</p>
+    <h2>Two things to settle</h2>
+    <div class="asks">
+      <div class="ask">
+        <span class="n">01</span>
+        <h3>Five each, or five between them</h3>
+        <p>Per side gives each party its own voice; a shared pool makes them negotiate the budget.
+          And a video clip is far heavier through the bucket than a voice one — does it cost more
+          than one of the five?</p>
+      </div>
+      <div class="ask">
+        <span class="n">02</span>
+        <h3>Customer never zaps</h3>
+        <p>The risk inverts now that only the customer can settle. A porter who delivered and was
+          ignored needs a backstop — TAC expiry escalating to the admin is the lean one, and it
+          needs no new clock.</p>
+      </div>
+    </div>
+  </section>
+
+</div>

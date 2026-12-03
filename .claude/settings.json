@@ -1,0 +1,41 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(awk -F: '{print NR\": \"$0}')",
+      "Bash(kill %1)",
+      "Bash(pkill -f \"flutter run -d emulator-5554\")",
+      "Bash(jobs)",
+      "Bash(kill -9 110603)",
+      "Bash(curl -sI --max-time 5 https://get.videolan.org/vlc-android/last/VLC-android-x86_64.apk)",
+      "Bash(curl -s --max-time 8 https://download.videolan.org/pub/videolan/vlc-android/last/)",
+      "Bash(curl -sL --max-time 120 -o vlc.apk \"https://download.videolan.org/pub/videolan/vlc-android/last/VLC-Android-3.7.1-x86_64.apk\")",
+      "Bash(curl -s -X POST http://localhost:8440/api/v1/torrents/magnet -H 'Content-Type: application/json' -d '{\"magnet\": \"magnet:?xt=urn:btih:48AEB057454AAFACAA00614AA6BE73AC7CC29CBB&dn=The.Odyssey.2026.1080p.TELESYNC.HEVC.AAC2.0-SPLiCE&tr=udp%3A%2F%2Ftracker.opentrackr.org%3A1337\"}')",
+      "Bash(curl -s http://localhost:8440/api/v1/torrents)",
+      "Bash(curl -s http://localhost:8440/api/v1/torrents/1/status)",
+      "Bash(kill -9 109942 131764 131823)",
+      "Bash(chmod +x /tmp/claude-1000/-home-garfield-work-loca-v6/33dfe7e1-488d-4c4c-9b64-1597521bc30a/scratchpad/poll_credit2.sh)",
+      "Bash(/tmp/claude-1000/-home-garfield-work-loca-v6/33dfe7e1-488d-4c4c-9b64-1597521bc30a/scratchpad/poll_credit2.sh)",
+      "Bash(chmod +x /tmp/claude-1000/-home-garfield-work-loca-v6/33dfe7e1-488d-4c4c-9b64-1597521bc30a/scratchpad/poll_download.sh)",
+      "Bash(nohup /tmp/claude-1000/-home-garfield-work-loca-v6/33dfe7e1-488d-4c4c-9b64-1597521bc30a/scratchpad/poll_download.sh)",
+      "Bash(echo \"poll PID $!\")",
+      "Bash(kill 154005)",
+      "Bash(/tmp/claude-1000/-home-garfield-work-loca-v6/33dfe7e1-488d-4c4c-9b64-1597521bc30a/scratchpad/poll_download.sh)",
+      "Bash(kill -9 149765 149835 149894 150137)"
+    ],
+    "additionalDirectories": [
+      "/home/garfield/.android/avd/Pixel_API_29_2019.avd"
+    ]
+  },
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR\"/scripts/ci/check-apk-share.sh --hook"
+          }
+        ]
+      }
+    ]
+  }
+}

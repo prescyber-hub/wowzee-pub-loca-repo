@@ -1,0 +1,14 @@
+# p2p_client.py dependencies
+# No external dependencies — uses only Python 3 standard library:
+#   json, os, socket, sys, time, urllib.request, uuid
+#
+# Usage:
+#   python3 p2p_client.py              # Interactive mode
+#   python3 p2p_client.py scan         # Discover nearby micro-servers
+#   python3 p2p_client.py list         # List devices with session status
+#   python3 p2p_client.py chain <ip>   # Activate target device
+#   python3 p2p_client.py deactivate <ip>  # Reset target to pending
+
+# Optional real Android TV Remote v2 client used by cli_phone_simulator.py
+# --real-tv. This matches the APK's TLS + protobuf pairing/remote protocol.
+androidtvremote2

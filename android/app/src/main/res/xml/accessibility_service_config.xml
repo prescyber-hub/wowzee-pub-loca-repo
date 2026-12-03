@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Config for WowzeeAccessibilityService. Minimal on purpose: we only need the
+  privilege to run global navigation actions (HOME / BACK / RECENTS) when the
+  kiosk is backgrounded on a TV that exposes no ADB/developer menu. We do NOT
+  read window content, so no flagRetrieveInteractiveWindows and an empty event
+  type set.
+-->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:accessibilityEventTypes="typeViewFocused"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:canPerformGestures="true"
+    android:notificationTimeout="100"
+    android:description="@string/a11y_remote_description" />

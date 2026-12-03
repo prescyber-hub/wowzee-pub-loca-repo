@@ -1,0 +1,192 @@
+
+<![CDATA[
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Loca V6 Micro Server</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; margin: 0; padding: 20px; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: #333; min-height: 100vh; }
+        .container { max-width: 1200px; margin: 0 auto; background: white; padding: 30px; border-radius: 15px; box-shadow: 0 8px 32px rgba(0,0,0,0.2); }
+        h1 { color: #EC5D10; text-align: center; margin-bottom: 10px; font-size: 2.5em; }
+        .subtitle { text-align: center; color: #666; margin-bottom: 30px; font-size: 1.1em; }
+        .status { background: linear-gradient(135deg, #e8f5e8, #d4edda); padding: 20px; border-radius: 10px; margin: 20px 0; border-left: 5px solid #28a745; }
+        .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 20px; margin: 30px 0; }
+        .stat-card { background: linear-gradient(135deg, #f8f9fa, #e9ecef); padding: 20px; border-radius: 12px; text-align: center; border-left: 5px solid #EC5D10; transition: transform 0.2s; }
+        .stat-card:hover { transform: translateY(-5px); }
+        .stat-number { font-size: 2.5em; font-weight: bold; color: #EC5D10; margin: 0; }
+        .stat-label { color: #666; margin: 5px 0 0; font-size: 1.1em; }
+        .section { background: #f8f9fa; border-radius: 12px; padding: 20px; margin: 20px 0; border-left: 5px solid #EC5D10; }
+        .section h3 { color: #EC5D10; margin-top: 0; border-bottom: 2px solid #eee; padding-bottom: 10px; }
+        .device-item { background: white; padding: 15px; margin: 10px 0; border-radius: 8px; border-left: 4px solid #28a745; display: flex; justify-content: space-between; align-items: center; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+        .device-info { flex: 1; }
+        .device-id { font-weight: bold; color: #333; font-size: 1.1em; }
+        .device-address { color: #666; font-size: 0.9em; margin-top: 5px; }
+        .device-location { margin-top: 8px; padding: 8px; background: #f8f9fa; border-radius: 4px; border-left: 3px solid #007bff; font-size: 0.9em; transition: border-left-color 0.3s ease; }
+        .device-location strong { color: #333; }
+        .device-location small { color: #666; font-size: 0.8em; }
+        .location-recent { border-left-color: #28a745 !important; }
+        .location-old { border-left-color: #ffc107 !important; }
+        .location-none { border-left-color: #dc3545 !important; }
+        .device-actions { display: flex; gap: 10px; }
+        .btn { background: #EC5D10; color: white; padding: 8px 16px; border: none; border-radius: 6px; cursor: pointer; font-size: 14px; transition: all 0.3s ease; }
+        .btn:hover { background: #d44d0a; transform: translateY(-1px); }
+        .btn-success { background: #28a745; }
+        .btn-success:hover { background: #218838; }
+        .btn-info { background: #17a2b8; }
+        .btn-info:hover { background: #138496; }
+        .btn-warning { background: #ffc107; color: #212529; }
+        .btn-warning:hover { background: #e0a800; }
+        .btn-primary { background: #007bff; }
+        .btn-primary:hover { background: #0056b3; }
+        .btn-secondary { background: #6c757d; }
+        .btn-secondary:hover { background: #545b62; }
+        .zap-activity { background: linear-gradient(135deg, #fff3cd, #ffeaa7); border-left: 5px solid #f39c12; padding: 15px; margin: 10px 0; border-radius: 8px; }
+        .zap-complete { background: linear-gradient(135deg, #d4edda, #a8e6cf); border-left: 5px solid #28a745; }
+        .timestamp { color: #666; font-size: 0.8em; margin-top: 5px; }
+        .modal { display: none; position: fixed; z-index: 1000; left: 0; top: 0; width: 100%; height: 100%; background-color: rgba(0,0,0,0.5); }
+        .modal-content { background-color: white; margin: 10% auto; padding: 25px; border-radius: 12px; width: 90%; max-width: 500px; box-shadow: 0 8px 32px rgba(0,0,0,0.3); }
+        .close { color: #aaa; float: right; font-size: 28px; font-weight: bold; cursor: pointer; }
+        .close:hover { color: #000; }
+        .form-group { margin: 15px 0; }
+        .form-group label { display: block; margin-bottom: 5px; font-weight: 600; }
+        .form-group input, .form-group select, .form-group textarea { width: 100%; padding: 12px; border: 2px solid #ddd; border-radius: 8px; font-size: 16px; transition: border-color 0.3s; }
+        .form-group input:focus, .form-group select:focus, .form-group textarea:focus { border-color: #EC5D10; outline: none; }
+        .endpoint-item { cursor: pointer; padding: 15px; background: white; border-radius: 8px; border-left: 4px solid #EC5D10; box-shadow: 0 2px 4px rgba(0,0,0,0.1); transition: all 0.3s ease; }
+        .endpoint-item:hover { transform: translateY(-2px); box-shadow: 0 4px 12px rgba(0,0,0,0.15); background: #f8f9fa; }
+        .endpoint-item:active { transform: translateY(0px); box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+        .endpoint-item.read:hover { border-left-color: #28a745; }
+        .endpoint-item.write:hover { border-left-color: #dc3545; }
+        .endpoint-item.both:hover { border-left-color: #ffc107; }
+        #data-modal-content { max-height: 400px; overflow-y: auto; background: #f8f9fa; padding: 15px; border-radius: 8px; font-family: 'Courier New', monospace; white-space: pre-wrap; font-size: 12px; line-height: 1.4; border: 1px solid #dee2e6; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🚀 Loca V6 Micro Server</h1>
+        <div class="subtitle">Local P2P Network Node - Real-time Dashboard</div>
+        
+        <div class="status">
+            <strong>✅ Server Running</strong><br>
+            <span id="server-info">Port: 8440 | Time: </span><br>
+            <span id="peer-count">Discovered Peers: 0</span><br>
+            <span id="zap-count">Active Zap Pairs: 0</span>
+        </div>
+        
+        <div class="stats-grid" id="stats-grid">
+            <div class="stat-card">
+                <div class="stat-number" id="stat-peers">0</div>
+                <div class="stat-label">Discovered Peers</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-number" id="stat-zaps">0</div>
+                <div class="stat-label">Active Zap Pairs</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-number" id="stat-uptime">0s</div>
+                <div class="stat-label">Server Uptime</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-number" id="stat-completed">0</div>
+                <div class="stat-label">Zaps Completed</div>
+            </div>
+        </div>
+        
+        <div class="section">
+            <h3>🔗 Connected Devices</h3>
+            <div id="connected-devices"><p style="color: #666; text-align: center;">No devices connected yet...</p></div>
+        </div>
+
+        <div class="section">
+            <h3>⚡ Recent Zap Activity</h3>
+            <div id="zap-activity">
+                <p style="color: #666; text-align: center;">No zap activity yet...</p>
+            </div>
+        </div>
+
+        <div class="section">
+            <h3>🎮 Quick Actions</h3>
+            <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                <button class="btn" onclick="refreshData()">🔄 Manual Refresh</button>
+                <button class="btn btn-info" onclick="viewServerLogs()">📝 View Logs</button>
+                <button class="btn btn-success" onclick="openZapModal()">⚡ Initiate Zap</button>
+                <button class="btn btn-warning" onclick="clearZapHistory()">🧹 Clear History</button>
+            </div>
+        </div>
+        
+        <div class="section">
+            <h3>🔌 Interactive API Endpoints</h3>
+            <div class="endpoints-list" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 15px;">
+                <div class="endpoint-item read" onclick="handleEndpointClick('status')" style="cursor: pointer; padding: 15px; background: white; border-radius: 8px; border-left: 4px solid #28a745; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">
+                    <span style="display: inline-block; padding: 3px 8px; border-radius: 4px; font-weight: bold; font-size: 0.9em; margin-right: 10px; background: #d4edda; color: #155724;">GET</span>
+                    <span style="font-family: monospace; font-weight: bold; color: #333;">/api/status</span>
+                    <span style="float: right; font-weight: bold; color: #28a745;">Read</span>
+                    <span style="display: block; margin-top: 8px; color: #666; font-size: 0.9em;">Click to view server status & statistics</span>
+                </div>
+                <div class="endpoint-item read" onclick="handleEndpointClick('devices')" style="cursor: pointer; padding: 15px; background: white; border-radius: 8px; border-left: 4px solid #28a745; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">
+                    <span style="display: inline-block; padding: 3px 8px; border-radius: 4px; font-weight: bold; font-size: 0.9em; margin-right: 10px; background: #d4edda; color: #155724;">GET</span>
+                    <span style="font-family: monospace; font-weight: bold; color: #333;">/devices</span>
+                    <span style="float: right; font-weight: bold; color: #28a745;">Read</span>
+                    <span style="display: block; margin-top: 8px; color: #666; font-size: 0.9em;">Click to list registered devices</span>
+                </div>
+                <div class="endpoint-item write" onclick="handleEndpointClick('zap')" style="cursor: pointer; padding: 15px; background: white; border-radius: 8px; border-left: 4px solid #dc3545; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">
+                    <span style="display: inline-block; padding: 3px 8px; border-radius: 4px; font-weight: bold; font-size: 0.9em; margin-right: 10px; background: #f8d7da; color: #721c24;">POST</span>
+                    <span style="font-family: monospace; font-weight: bold; color: #333;">/zap</span>
+                    <span style="float: right; font-weight: bold; color: #dc3545;">Write</span>
+                    <span style="display: block; margin-top: 8px; color: #666; font-size: 0.9em;">Click to initiate token transfer</span>
+                </div>
+                <div class="endpoint-item write" onclick="handleEndpointClick('set-location')" style="cursor: pointer; padding: 15px; background: white; border-radius: 8px; border-left: 4px solid #dc3545; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">
+                    <span style="display: inline-block; padding: 3px 8px; border-radius: 4px; font-weight: bold; font-size: 0.9em; margin-right: 10px; background: #f8d7da; color: #721c24;">POST</span>
+                    <span style="font-family: monospace; font-weight: bold; color: #333;">/set-location</span>
+                    <span style="float: right; font-weight: bold; color: #dc3545;">Write</span>
+                    <span style="display: block; margin-top: 8px; color: #666; font-size: 0.9em;">Click to update device location</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Existing Modals -->
+    <div id="zap-modal" class="modal">
+        <div class="modal-content">
+            <span class="close" onclick="closeModal('zap-modal')">&times;</span>
+            <h3>⚡ Initiate Zap</h3>
+            <div class="form-group">
+                <label for="zap-source">Source Device:</label>
+                <select id="zap-source">
+                    <option value="">Select source device...</option>
+                    <option value="micro_server">Micro Server</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label for="zap-target">Target Device:</label>
+                <select id="zap-target">
+                    <option value="">Select target device...</option>
+                </select>
+            </div>
+            <button class="btn" onclick="performZap()">⚡ Execute Zap</button>
+            <button class="btn btn-warning" onclick="closeModal('zap-modal')">Cancel</button>
+        </div>
+    </div>
+
+    <div id="location-modal" class="modal">
+        <div class="modal-content">
+            <span class="close" onclick="closeModal('location-modal')">&times;</span>
+            <h3>📍 Set Device Location</h3>
+            <div class="form-group">
+                <label for="location-device-id">Device ID:</label>
+                <input type="text" id="location-device-id" readonly>
+            </div>
+            <div class="form-group">
+                <label for="location-lat">Latitude:</label>
+                <input type="number" id="location-lat" step="any" placeholder="Enter latitude">
+            </div>
+            <div class="form-group">
+                <label for="location-lon">Longitude:</label>
+                <input type="number" id="location-lon" step="any" placeholder="Enter longitude">
+            </div>
+            <div class="form-group">
+                <label for="location-type">Device Type:</label>
+                <select id="location-type">
+                    <option value="Delivery">Delivery</option>
+                    <option value="Tweaker">Tweaker</option>
+                    <option value="Customer">Customer</option

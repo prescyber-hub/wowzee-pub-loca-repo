@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Download APK</title>
+  <style>
+    body {
+      background-color: #111;
+      color: white;
+      font-family: sans-serif;
+      text-align: center;
+      margin: 0;
+      padding: 0;
+    }
+    .container {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      height: 100vh;
+    }
+    img.icon {
+      width: 150px;
+      height: 150px;
+      margin-bottom: 20px;
+    }
+    a.download-btn {
+      display: inline-block;
+      background: #28a745;
+      color: white;
+      padding: 15px 30px;
+      font-size: 20px;
+      border-radius: 8px;
+      text-decoration: none;
+      margin: 10px 0;
+    }
+    a.download-btn:hover {
+      background: #218838;
+    }
+    .qr {
+      margin-top: 30px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <img src="/download-icon" alt="APK Icon" class="icon">
+
+    <!-- Dynamic download links -->
+    <a class="download-btn" href="{{SERVER_IP}}/download-apk">Download App</a>
+    <a class="download-btn" href="{{SERVER_IP}}/download-icon">Download Icon</a>
+
+    <!-- QR Code (generated dynamically with injected IP) -->
+    <div class="qr">
+      <p>Scan to download:</p>
+      <img src="https://api.qrserver.com/v1/create-qr-code/?size=150x150&data={{SERVER_IP}}/download-apk" alt="QR Code">
+    </div>
+  </div>
+</body>
+</html>

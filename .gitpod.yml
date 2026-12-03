@@ -1,0 +1,26 @@
+image:
+  file: .gitpod.Dockerfile
+
+tasks:
+  - init: |
+      sudo apt-get update
+      sudo apt-get install -y unzip xz-utils zip libglu1-mesa
+      git clone https://github.com/flutter/flutter.git -b stable
+      export PATH="$PATH:`pwd`/flutter/bin"
+      flutter precache --android
+      flutter doctor
+    command: echo "Flutter environment set up."
+  - init: flutter pub get
+    command: echo "Flutter dependencies installed."
+  - command: flutter build apk --release
+    label: Build APK
+    before: flutter pub get
+
+vscode:
+  extensions:
+    - dart-code.flutter@3.88.0
+    - ms-vscode.vscode-json@1.22.5
+
+ports:
+  - port: 8080
+    onOpen: ignore

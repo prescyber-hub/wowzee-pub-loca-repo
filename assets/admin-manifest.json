@@ -1,0 +1,84 @@
+{
+  "name": "Loca V6 Admin Dashboard",
+  "short_name": "Loca Admin",
+  "description": "Secure Progressive Web App for Loca V6 System Administration",
+  "start_url": "/admin-dashboard.html",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#1976d2",
+  "orientation": "portrait-primary",
+  "scope": "/",
+  "categories": ["business", "productivity", "utilities"],
+  "lang": "en-US",
+  "dir": "ltr",
+  "icons": [
+    {
+      "src": "/24X24.png",
+      "sizes": "24x24",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/48X48.png",
+      "sizes": "48x48",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/192X192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Dashboard",
+      "short_name": "Dashboard",
+      "description": "Access the main admin dashboard",
+      "url": "/admin-dashboard.html",
+      "icons": [
+        {
+          "src": "/48X48.png",
+          "sizes": "48x48"
+        }
+      ]
+    },
+    {
+      "name": "Device Management",
+      "short_name": "Devices",
+      "description": "Manage registered devices",
+      "url": "/admin-dashboard.html#/devices",
+      "icons": [
+        {
+          "src": "/48X48.png",
+          "sizes": "48x48"
+        }
+      ]
+    },
+    {
+      "name": "Delivery Tracking",
+      "short_name": "Deliveries",
+      "description": "Monitor delivery operations",
+      "url": "/admin-dashboard.html#/deliveries",
+      "icons": [
+        {
+          "src": "/48X48.png",
+          "sizes": "48x48"
+        }
+      ]
+    }
+  ],
+  "related_applications": [],
+  "prefer_related_applications": false,
+  "screenshots": [],
+  "features": [
+    "Cross Platform",
+    "Fast",
+    "Secure Authentication",
+    "Offline Capable"
+  ],
+  "edge_side_panel": {
+    "preferred_width": 400
+  }
+}

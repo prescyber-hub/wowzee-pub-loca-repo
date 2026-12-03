@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a11y_remote_description">Lets the Wowzee phone remote send Home, Back and Recents to this TV while the Wowzee display is in the background. Wowzee never reads your screen.</string>
+</resources>

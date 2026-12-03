@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Android 12+ counterpart to allowBackup="false".
+
+  Nothing in this app may be carried across installs. SharedPreferences holds
+  device_id, which is the anonymous Supabase user this install signed in as.
+  Restoring it into a fresh install produces a device_id that no longer
+  matches the new anonymous session's auth.uid(), and every wallet write is
+  then refused by the storage policy while the app looks correctly signed in.
+  The wallet is re-derived from the session on first launch, so there is
+  nothing here worth preserving and a great deal worth not preserving.
+-->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="root" />
+        <exclude domain="file" />
+        <exclude domain="database" />
+        <exclude domain="sharedpref" />
+        <exclude domain="external" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="root" />
+        <exclude domain="file" />
+        <exclude domain="database" />
+        <exclude domain="sharedpref" />
+        <exclude domain="external" />
+    </device-transfer>
+</data-extraction-rules>

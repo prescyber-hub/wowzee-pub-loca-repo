@@ -1,0 +1,89 @@
+# Miscellaneous
+*.class
+*.log
+*.pyc
+*.swp
+.DS_Store
+.atom/
+.build/
+.buildlog/
+.history
+.svn/
+.swiftpm/
+migrate_working_dir/
+
+/android_tv_cli
+/backend/
+backend2/
+.venv/
+
+# IntelliJ related
+*.iml
+*.ipr
+*.iws
+.idea/
+
+# The .vscode folder contains launch configuration and tasks you configure in
+# VS Code which you may wish to be included in version control, so this line
+# is commented out by default.
+#.vscode/
+
+# Flutter/Dart/Pub related
+**/doc/api/
+**/ios/Flutter/.last_build_id
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.pub-cache/
+.pub/
+/build/
+
+# Node.js
+node_modules/
+.npmrc
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+coverage/
+.nyc_output/
+
+# Shielded Components (Protected from git updates for security)
+qr-server/server.js
+ca-server/ca-server.js
+backend2/admin_auth_endpoints.py
+assets/certs/*.pem
+assets/certs/*.key
+assets/certs/*.crt
+qr-server/logs/
+ca-server/logs/
+
+# Symbolication related
+app.*.symbols
+
+# Obfuscation related
+app.*.map.json
+
+# Android Studio will place build artifacts here
+/android/app/debug
+/android/app/profile
+/android/app/release
+
+# Release signing material — never commit. CI writes these from repo secrets
+# (see .github/workflows/flutter-apk-build.yml "Set up release signing").
+android/key.properties
+android/*.jks
+android/*.keystore
+**/key.properties
+**/*.jks
+**/*.keystore
+# There is deliberately NO exception here. Two un-ignore lines used to live at
+# this spot so the CI upload key and its passwords rode along in the repo. That
+# put the app signing key in git history: anyone with repo read access could
+# sign a build that installs as a silent in-place update over Wowzee, which is
+# exactly the trust the /share sideload path rests on. CI gets the key from
+# repo secrets (see .github/workflows/flutter-apk-build.yml) and nowhere else.

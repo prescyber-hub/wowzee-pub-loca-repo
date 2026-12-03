@@ -1,0 +1,225 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+          xmlns:tools="http://schemas.android.com/tools">
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"
+        android:maxSdkVersion="32" />
+    <!-- Network server binding permissions -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <!-- Background service permissions for LAN P2P discovery -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- The foreground service above only protects the micro-server + torrent
+         engine from the OS on stock Android. Samsung OneUI (and some other
+         OEM skins) kills backgrounded foreground services anyway unless the
+         app is explicitly exempted from battery optimization: without
+         this, killing the app from Recents can kill the real process despite
+         the foreground service, dropping :8440 (bolt goes grey) and the
+         libtorrent session (downloads look like they loop on reopen). -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- Required on Android 13+ (API 33+) for the foreground service's own
+         notification to post at all. Without a visible notification, the OS
+         does not treat the service as a protected foreground service, so it
+         gets killed like any ordinary background process the moment the app
+         is swiped from Recents, regardless of the battery-optimization
+         exemption above. Requested at runtime in micro-server.dart via
+         FlutterForegroundTask.requestNotificationPermission(). -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Kiosk autostart on a TV. :8440 exists only while the app runs, and
+         nothing can launch it remotely any more: network ADB was dropped in
+         4c2cb76 over a Play Protect "remote access tool" signature, and DIAL
+         launches only by REGISTERED app name, so a sideloaded APK gets a 404
+         from the box no matter what it is called. The display therefore has
+         to come up by itself. TV-only, enforced in KioskBootReceiver. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!--
+      In-app updates (AppUpdateService): hands the verified update APK to the
+      system installer. Removed on 2026-10-14 on the theory that it caused
+      "package appears to be invalid"; on 2026-10-15 the installer's real
+      error proved the cause was a corrupted browser download (v2 digest did
+      not verify), so the permission is restored.
+    -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- SMS permissions removed: parsing lives on chainz2. APK only pastes
+         the confirmation text. READ_SMS/RECEIVE_SMS were tripping Play Protect
+         and Samsung "package appears to be invalid" on fresh install. -->
+    <!-- APK self-discovery permissions - simplified for stable build -->
+
+    <!-- Android TV support. Both required="false" so phones remain eligible;
+         the leanback declaration is what makes TV launchers use android:banner
+         instead of upscaling the launcher icon. -->
+    <uses-feature
+        android:name="android.software.leanback"
+        android:required="false" />
+    <uses-feature
+        android:name="android.hardware.touchscreen"
+        android:required="false" />
+        <application
+            android:label="Wowzee"
+            android:allowBackup="false"
+            android:fullBackupContent="false"
+            android:dataExtractionRules="@xml/data_extraction_rules"
+            android:name="${applicationName}"
+            android:icon="@mipmap/ic_launcher"
+            android:banner="@drawable/banner"
+            android:networkSecurityConfig="@xml/network_security_config"
+            android:requestLegacyExternalStorage="true">
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:taskAffinity=""
+            android:theme="@style/LaunchTheme"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
+            android:hardwareAccelerated="true"
+            android:windowSoftInputMode="adjustResize"
+            android:supportsPictureInPicture="true"
+            android:resizeableActivity="true">
+            <!-- Specifies an Android theme to apply to this Activity as soon as
+                 the Android process has started. This theme is visible to the user
+                 while the Flutter UI initializes. After that, this theme continues
+                 to determine the Window background behind the Flutter UI. -->
+            <meta-data
+              android:name="io.flutter.embedding.android.NormalTheme"
+              android:resource="@style/NormalTheme"
+              />
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+                <!-- Lets Android TV launchers list the app in their own row. -->
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER"/>
+            </intent-filter>
+
+            <!-- Share intent filters for receiving shared content -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+
+            <!-- Handle URLs for APK sharing -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="http" android:host="*" android:pathPrefix="/share" />
+                <data android:scheme="https" android:host="*" android:pathPrefix="/share" />
+            </intent-filter>
+
+            <!-- The ONLY launch channel that reaches a sideloaded kiosk.
+                 DIAL (:8008) launches by registered app name, so it can never
+                 start a sideloaded APK, and on the Google TV Streamer it does
+                 not even answer (426 Upgrade Required, no SSDP). What is left
+                 is ATV Remote v2's RemoteAppLinkLaunchRequest, whose app_link
+                 field the TV resolves as a URI through a VIEW intent, so it
+                 reaches any app that claims the scheme, sideloaded or not.
+                 Passing a bare package id there resolves to nothing and the
+                 launch silently no-ops, which is what "launching kiosk fails"
+                 was. This filter is what makes that URI resolvable. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="wowzee" android:host="kiosk" />
+            </intent-filter>
+        </activity>
+        <!-- Don't delete the meta-data below.
+             This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
+        <meta-data
+            android:name="flutterEmbedding"
+            android:value="2" />
+
+        <!-- Starts the kiosk on a TV at boot, and again after every APK
+             update. The update case matters as much as boot: an install stops
+             the kiosk, and until someone walks to the TV the phone just sees
+             "Display not reachable". Exported because BOOT_COMPLETED is a
+             system broadcast; the receiver itself no-ops on anything that is
+             not a television. -->
+        <receiver
+            android:name="com.loca_v6.tvremote.KioskBootReceiver"
+            android:enabled="true"
+            android:exported="true"
+            android:permission="android.permission.RECEIVE_BOOT_COMPLETED">
+            <intent-filter android:priority="1000">
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+                <action android:name="com.htc.intent.action.QUICKBOOT_POWERON" />
+            </intent-filter>
+            <!-- Delivered to this package directly, so it carries no data
+                 scheme and must sit in its own filter. -->
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Foreground Service for micro-server + torrent engine (flutter_foreground_task) -->
+        <service
+            android:name="com.pravera.flutter_foreground_task.service.ForegroundService"
+            android:foregroundServiceType="dataSync"
+            android:exported="false" />
+
+        <!-- System navigation for the kiosk when backgrounded on a TV with no
+             ADB/developer menu. The user enables it once in Accessibility; it
+             then performs Home/Back/Recents on the phone remote's behalf. We
+             never read screen content. -->
+        <service
+            android:name="com.loca_v6.tvremote.WowzeeAccessibilityService"
+            android:exported="false"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/accessibility_service_config" />
+        </service>
+
+        <!-- FileProvider used by open_file to hand downloaded media to
+             external players (VLC, MX Player, etc.) as a readable
+             content:// URI. Without this, OpenFile.open() on a file in the
+             app's private storage shows the chooser but the picked player
+             can't read the file (no cross-app read permission), so playback
+             silently fails. Authority MUST match open_file's expected
+             "${applicationId}.fileProvider". -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileProvider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+    </application>
+    <!-- Required to query activities that can process text, see:
+         https://developer.android.com/training/package-visibility and
+         https://developer.android.com/reference/android/content/Intent#ACTION_PROCESS_TEXT.
+
+         In particular, this is used by the Flutter engine in io.flutter.plugin.text.ProcessTextPlugin. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.PROCESS_TEXT"/>
+            <data android:mimeType="text/plain"/>
+        </intent>
+        <!-- So the OS will surface installed media players (VLC etc.) when
+             open_file fires an ACTION_VIEW intent for video/audio on
+             Android 11+ (package visibility is restricted by default). -->
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:mimeType="video/*" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:mimeType="audio/*" />
+        </intent>
+    </queries>
+</manifest>

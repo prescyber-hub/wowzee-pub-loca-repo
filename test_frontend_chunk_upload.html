@@ -1,0 +1,148 @@
+d<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Frontend Chunk Upload Test</title>
+    <style>
+        body { font-family: Arial, sans-serif; max-width: 800px; margin: 0 auto; padding: 20px; }
+        .status { margin: 10px 0; padding: 10px; border-radius: 5px; }
+        .success { background: #d4edda; color: #155724; }
+        .error { background: #f8d7da; color: #721c24; }
+        .info { background: #d1ecf1; color: #0c5460; }
+        button { padding: 10px 20px; margin: 5px; cursor: pointer; }
+        input[type="file"] { margin: 10px 0; }
+        .progress-bar { width: 100%; height: 20px; background: #f0f0f0; border-radius: 10px; overflow: hidden; margin: 10px 0; }
+        .progress-fill { height: 100%; background: #007bff; width: 0%; transition: width 0.3s; }
+    </style>
+</head>
+<body>
+    <h1>Frontend Chunk Upload Test</h1>
+    <div id="status" class="status info">Testing frontend chunk upload...</div>
+    
+    <input type="file" id="testFile" accept=".apk">
+    <button onclick="testChunkUpload()">Test Chunk Upload</button>
+    <button onclick="clearStatus()">Clear Status</button>
+    
+    <div class="progress-bar">
+        <div id="progressFill" class="progress-fill"></div>
+    </div>
+    <div id="progressText">0%</div>
+    
+    <div id="results"></div>
+
+    <script>
+        const BASE_URL = 'http://192.168.0.102:8081';
+        const ADMIN_TOKEN = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VySWQiOjEsInJvbGUiOiJhZG1pbiJ9.W36XCeoKf5k3LHlvShiPRfNBe5xOyUBS_mURnCSTlCo';
+        
+        function updateStatus(message, type = 'info') {
+            const statusDiv = document.getElementById('status');
+            statusDiv.className = `status ${type}`;
+            statusDiv.textContent = message;
+        }
+        
+        function addResult(message, type = 'info') {
+            const resultsDiv = document.getElementById('results');
+            const div = document.createElement('div');
+            div.className = `status ${type}`;
+            div.textContent = message;
+            resultsDiv.appendChild(div);
+        }
+        
+        function updateProgress(percent) {
+            const progressFill = document.getElementById('progressFill');
+            const progressText = document.getElementById('progressText');
+            progressFill.style.width = percent + '%';
+            progressText.textContent = percent + '%';
+        }
+        
+        async function testChunkUpload() {
+            const fileInput = document.getElementById('testFile');
+            const file = fileInput.files[0];
+            
+            if (!file) {
+                updateStatus('Please select a file first', 'error');
+                return;
+            }
+            
+            updateStatus('Starting chunk upload test...', 'info');
+            addResult(`File: ${file.name} (${file.size} bytes)`, 'info');
+            
+            const CHUNK_SIZE = 5 * 1024 * 1024; // 5MB
+            const uploadId = 'test_' + Date.now();
+            const totalChunks = Math.ceil(file.size / CHUNK_SIZE);
+            
+            addResult(`Total chunks: ${totalChunks}`, 'info');
+            updateProgress(0);
+            
+            try {
+                // Upload chunks
+                for (let i = 0; i < totalChunks; i++) {
+                    const start = i * CHUNK_SIZE;
+                    const end = Math.min(start + CHUNK_SIZE, file.size);
+                    const chunk = file.slice(start, end);
+                    
+                    const formData = new FormData();
+                    formData.append('chunk', chunk);
+                    formData.append('index', i);
+                    formData.append('total', totalChunks);
+                    formData.append('fileName', file.name);
+                    formData.append('version', '1.0.0');
+                    
+                    const response = await fetch(`${BASE_URL}/admin/upload-chunk`, {
+                        method: 'POST',
+                        headers: {
+                            'Authorization': `Bearer ${ADMIN_TOKEN}`,
+                            'Origin': 'http://192.168.0.102:8082'
+                        },
+                        body: formData
+                    });
+                    
+                    if (!response.ok) {
+                        throw new Error(`Chunk ${i} failed: ${response.status} ${response.statusText}`);
+                    }
+                    
+                    const result = await response.json();
+                    const chunkPercent = ((i + 1) / totalChunks) * 100;
+                    updateProgress(Math.round(chunkPercent));
+                    addResult(`Chunk ${i + 1}/${totalChunks}: ${result.chunkSize} bytes uploaded`, 'success');
+                }
+                
+                // Complete upload
+                const completeResponse = await fetch(`${BASE_URL}/admin/complete-upload`, {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${ADMIN_TOKEN}`,
+                        'Origin': 'http://192.168.0.102:8082',
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        uploadId: uploadId,
+                        fileName: file.name,
+                        version: '1.0.0'
+                    })
+                });
+                
+                if (!completeResponse.ok) {
+                    throw new Error(`Complete upload failed: ${completeResponse.status} ${completeResponse.statusText}`);
+                }
+                
+                const result = await completeResponse.json();
+                addResult('Upload completed successfully!', 'success');
+                addResult(`Download URL: ${result.download_url}`, 'success');
+                updateProgress(100);
+                
+            } catch (error) {
+                addResult(`Error: ${error.message}`, 'error');
+                updateStatus('Upload failed', 'error');
+            }
+        }
+        
+        function clearStatus() {
+            document.getElementById('results').innerHTML = '';
+            updateStatus('Status cleared', 'info');
+            updateProgress(0);
+        }
+    </script>
+</body>
+</html>
