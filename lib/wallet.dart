@@ -995,6 +995,27 @@ class Wallet extends ChangeNotifier {
   }
 
 /// Purchase item
+
+  /// Push a server-side token total into the UI immediately (TAC/SMS redeem).
+  Future<void> applyRemoteBalance(double tokens) async {
+    _balance = tokens;
+    _isOffline = false;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setDouble('balance', _balance);
+      if (_deviceId != null) {
+        try {
+          final d = await getDeviceByDeviceId(_deviceId!);
+          if (d != null && d.tokens != _balance.toInt()) {
+            await updateDeviceTokens(_deviceId!, _balance.toInt() - d.tokens);
+          }
+        } catch (_) {}
+      }
+    } catch (_) {}
+    notifyListeners();
+    debugPrint('💰 applyRemoteBalance -> $_balance');
+  }
+
   Future<Map<String, dynamic>?> purchaseItem(String item, int tokenCost, {String? category, List<String>? episodes}) async {
     if (_deviceId == null) {
       await init();
