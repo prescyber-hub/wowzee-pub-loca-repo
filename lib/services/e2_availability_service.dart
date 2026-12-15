@@ -639,25 +639,62 @@ class E2AvailabilityService {
   }
 
   /// Reload request → outbox/payment_{id}.json (worker credits after cycle).
+  /// Pure REST: POST /api/wallet/payment-claim (no Storj outbox).
+  static double? lastPaymentNewBalance;
+
   Future<bool> putPaymentOutbox({
     required String userId,
     required String ref,
     required double amountKsh,
     String? transactionId,
+    String? raw,
   }) async {
-    final id = (transactionId ?? ref).replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '_');
-    final key = 'wallets/$userId/outbox/payment_$id.json';
-    final body = jsonEncode({
-      'ref': ref,
-      'amount_ksh': amountKsh,
-      'device_id': userId,
-      'transaction_id': transactionId ?? ref,
-      'submitted_at': DateTime.now().toUtc().toIso8601String(),
-    });
-    return _putOutbox(key, body);
+    lastPaymentNewBalance = null;
+    try {
+      final uri = Uri.parse('${AppConfig.baseUrl}/api/wallet/payment-claim');
+      final res = await http
+          .post(
+            uri,
+            headers: {
+              ...AppConfig.defaultHeaders,
+              'Content-Type': 'application/json',
+              'User-Agent': 'Wowzee-PaymentClaim',
+            },
+            body: jsonEncode({
+              'device_id': userId,
+              'ref': ref,
+              'amount_ksh': amountKsh,
+              if (raw != null && raw.isNotEmpty) 'raw': raw,
+            }),
+          )
+          .timeout(const Duration(seconds: 15));
+      if (res.statusCode >= 200 && res.statusCode < 300) {
+        debugPrint('[e2] payment-claim OK ${res.statusCode}: ${res.body}');
+        try {
+          final d = jsonDecode(res.body);
+          if (d is Map) {
+            final c = d['credited'];
+            if (c is Map && c['new_balance'] is num) {
+              lastPaymentNewBalance = (c['new_balance'] as num).toDouble();
+            } else if (d['new_balance'] is num) {
+              lastPaymentNewBalance = (d['new_balance'] as num).toDouble();
+            }
+          }
+        } catch (_) {}
+        return true;
+      }
+      lastWriteError = 'payment-claim HTTP ${res.statusCode}: ${res.body}';
+      debugPrint('[e2] $lastWriteError');
+      return false;
+    } catch (e) {
+      lastWriteError = 'payment-claim: $e';
+      debugPrint('[e2] $lastWriteError');
+      return false;
+    }
   }
 
   /// Purchase → outbox/txn_{id}.json
+  /// Pure REST: POST /transactions (item_purchase) — no Storj outbox.
   Future<bool> putTxnOutbox({
     required String userId,
     required String transactionId,
@@ -665,24 +702,45 @@ class E2AvailabilityService {
     String? item,
     String? category,
   }) async {
-    final id = transactionId.replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '_');
-    final key = 'wallets/$userId/outbox/txn_$id.json';
-    final body = jsonEncode({
-      'transaction_id': transactionId,
-      'token_cost': tokenCost,
-      'amount': tokenCost,
-      'item': item,
-      'category': category,
-      'device_id': userId,
-      'submitted_at': DateTime.now().toUtc().toIso8601String(),
-    });
-    return _putOutbox(key, body);
+    try {
+      final uri = Uri.parse('${AppConfig.baseUrl}/transactions');
+      final res = await http
+          .post(
+            uri,
+            headers: {
+              ...AppConfig.defaultHeaders,
+              'Content-Type': 'application/json',
+              'User-Agent': 'Wowzee-Purchase',
+            },
+            body: jsonEncode({
+              'device_id': userId,
+              'type': 'item_purchase',
+              'item': item ?? 'item',
+              'token_cost': tokenCost.round(),
+              'category': category,
+              'transaction_id': transactionId,
+            }),
+          )
+          .timeout(const Duration(seconds: 12));
+      if (res.statusCode >= 200 && res.statusCode < 300) {
+        debugPrint('[e2] purchase /transactions OK ${res.statusCode}');
+        return true;
+      }
+      lastWriteError = 'purchase HTTP ${res.statusCode}: ${res.body}';
+      debugPrint('[e2] $lastWriteError');
+      return false;
+    } catch (err) {
+      lastWriteError = 'purchase: $err';
+      debugPrint('[e2] $lastWriteError');
+      return false;
+    }
   }
 
   /// TAC redemption → outbox/tac_{code}.json. A Termux service drains this and
   /// calls the local chainz2 /api/tac/redeem (loopback); the credit lands on
   /// the wallet balance, same as the M-Pesa reload flow. Best-effort location
   /// (SIM country + GPS) rides along for the admin dashboard.
+  /// Pure REST TAC — no Storj outbox file.
   Future<bool> putTacOutbox({
     required String userId,
     required String code,
@@ -690,38 +748,20 @@ class E2AvailabilityService {
     double? lon,
     String? countryIso,
   }) async {
-    final id = code.replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '_');
-    final key = 'wallets/$userId/outbox/tac_$id.json';
-    final body = jsonEncode({
-      'code': code,
-      'device_id': userId,
-      if (lat != null) 'lat': lat,
-      if (lon != null) 'lon': lon,
-      if (countryIso != null && countryIso.isNotEmpty) 'country_iso': countryIso,
-      'submitted_at': DateTime.now().toUtc().toIso8601String(),
-    });
-    final outboxOk = await _putOutbox(key, body);
-
-    // Desk / local: also hit chainz2 /api/tac/redeem directly so credits land
-    // without waiting for the e2_outbox_worker. The worker path remains the
-    // production path (outbox → loopback redeem). Direct call is best-effort
-    // and never undoes a successful outbox write.
-    final direct = await redeemTacDirect(
+    return redeemTacDirect(
       userId: userId,
       code: code,
       lat: lat,
       lon: lon,
       countryIso: countryIso,
     );
-    if (direct) {
-      debugPrint('[e2] TAC $code credited via direct /api/tac/redeem');
-      return true;
-    }
-    return outboxOk;
   }
 
   /// POST /api/tac/redeem on AppConfig.baseUrl (local chainz2). Returns true
   /// when the server credits or reports already_activated.
+  static double? lastRedeemNewBalance;
+  static double? lastRedeemTokens;
+
   Future<bool> redeemTacDirect({
     required String userId,
     required String code,
@@ -750,6 +790,19 @@ class E2AvailabilityService {
           .timeout(const Duration(seconds: 12));
       if (res.statusCode >= 200 && res.statusCode < 300) {
         debugPrint('[e2] tac redeem direct ${res.statusCode}: ${res.body}');
+        lastRedeemNewBalance = null;
+        lastRedeemTokens = null;
+        try {
+          final d = jsonDecode(res.body);
+          if (d is Map) {
+            if (d['new_balance'] is num) {
+              lastRedeemNewBalance = (d['new_balance'] as num).toDouble();
+            }
+            if (d['tokens'] is num) {
+              lastRedeemTokens = (d['tokens'] as num).toDouble();
+            }
+          }
+        } catch (_) {}
         return true;
       }
       debugPrint('[e2] tac redeem direct failed ${res.statusCode}: ${res.body}');

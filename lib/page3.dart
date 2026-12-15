@@ -1060,93 +1060,63 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
         });
         return;
       }
-      // MVP (celoEnabled=false): TAC → Storj outbox; chainz2 worker redeems.
-      // Dual-network: when Celo is on, prefer on-chain requestRedeem first.
+      debugPrint('🔄 [tac-reload] REST redeem $code device=$uid');
+
       if (AppConfig.celoEnabled) {
         final submitted = await ChainClient.instance.requestRedeem(code);
         if (!submitted) {
           if (!mounted) return;
           setState(() {
             _landBusy = false;
-            _landGuide = 'TAC not confirmed on-chain — need CELO or try again';
+            _landGuide = 'TAC not confirmed on-chain';
             _landingError++;
             _landCapture = _LandCapture.none;
           });
           return;
         }
-      } else {
-        // Outbox path — worker drains tac_* and credits SQL/profile.
-        final put = await E2AvailabilityService.instance.putTacOutbox(
-          userId: uid,
-          code: code,
+        if (!mounted) return;
+        _cancelLandCapture();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Activating $code on-chain…')),
         );
-        if (!put) {
-          if (!mounted) return;
-          setState(() {
-            _landBusy = false;
-            _landGuide =
-                'could not submit TAC (${E2AvailabilityService.lastWriteError ?? "outbox"})';
-            _landingError++;
-            _landCapture = _LandCapture.none;
-          });
-          return;
-        }
+        unawaited(Wallet.instance.refreshWallet());
+        _startLandBalanceWatch(code);
+        return;
       }
 
-      // SIM country — permission-free, authoritative; chainz2 reverse-geocodes
-      // from lat/lon to fill any gap.
-      // Both lookups below are decorated with an OVERALL deadline, because
-      // neither can be trusted to return. getSimInfo() is a platform channel
-      // that simply never completes if the handler does not reply, and
-      // Geolocator.requestPermission() awaits a system dialog with no
-      // timeout of its own. A hang is not an exception, so the try/catch
-      // around them is no protection at all: _landBusy stays true, the UI
-      // sits glowing on "attempting", and putTacOutbox is never reached --
-      // which is why lastWriteError reads null while the TAC never lands.
-      //
-      // This bites on a CLEAN INSTALL specifically: that is the first run
-      // where location has never been granted, so it is the first run that
-      // raises the dialog at all. An upgrade install inherits the grant and
-      // sails past.
-      //
-      // The doc comment above says a location or permission miss never
-      // blocks the redeem. These deadlines are what make that true.
-      String? countryIso;
-      try {
-        final sim = SimInfo.fromMap(
-          await PlatformChannels.getSimInfo()
-              .timeout(const Duration(seconds: 3)),
-        );
-        if (sim.countryIso.trim().isNotEmpty) {
-          countryIso = sim.countryIso.trim().toUpperCase();
-        }
-      } catch (_) {}
+      final ok = await E2AvailabilityService.instance.putTacOutbox(
+        userId: uid,
+        code: code,
+      );
+      if (!ok) {
+        if (!mounted) return;
+        setState(() {
+          _landBusy = false;
+          _landGuide =
+              'could not redeem TAC (${E2AvailabilityService.lastWriteError ?? "error"})';
+          _landingError++;
+          _landCapture = _LandCapture.none;
+        });
+        return;
+      }
 
-      // GPS — best effort, short timeout, only if already/granted.
-      double? lat, lon;
-      try {
-        final fix = await _bestEffortFix().timeout(
-          const Duration(seconds: 12),
-          onTimeout: () => null,
-        );
-        if (fix != null) {
-          lat = fix.$1;
-          lon = fix.$2;
-        }
-      } catch (_) {}
-
+      final newBal = E2AvailabilityService.lastRedeemNewBalance;
+      final tokens = E2AvailabilityService.lastRedeemTokens;
+      if (newBal != null) {
+        await Wallet.instance.applyRemoteBalance(newBal);
+      } else {
+        await Wallet.instance.refreshWallet();
+      }
       if (!mounted) return;
       _cancelLandCapture();
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(AppConfig.celoEnabled
-              ? 'Activating $code on-chain — confirming…'
-              : 'TAC $code submitted — confirming…'),
-        ),
-      );
-      unawaited(Wallet.instance.refreshWallet());
+      final bal = Wallet.instance.balance;
+      final msg = tokens != null
+          ? 'TAC $code +${tokens.toStringAsFixed(0)} ST → ${bal.toStringAsFixed(0)} ST'
+          : 'TAC $code credited — ${bal.toStringAsFixed(0)} ST';
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
       _startLandBalanceWatch(code);
     } catch (e) {
+      debugPrint('❌ [tac-reload] $e');
       if (!mounted) return;
       setState(() {
         _landBusy = false;
@@ -1263,16 +1233,21 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
           userId: uid,
           ref: ref,
           amountKsh: amount,
+          raw: body,
         );
         if (!mounted) return;
         if (!ok) {
           setState(() {
             _landBusy = false;
             _landGuide =
-                'could not send (${E2AvailabilityService.lastWriteError ?? "outbox"})';
+                'could not send (${E2AvailabilityService.lastWriteError ?? "REST"})';
             _landingError++;
           });
           return;
+        }
+        final payBal = E2AvailabilityService.lastPaymentNewBalance;
+        if (payBal != null) {
+          await Wallet.instance.applyRemoteBalance(payBal);
         }
       }
       if (ok) {

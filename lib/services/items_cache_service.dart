@@ -514,15 +514,15 @@ class ItemsCacheService extends ChangeNotifier {
       debugPrint('[itemsCache] live chainz merged ${live.length} for $category');
     }
 
-    if (items.isEmpty && !AppConfig.e2AvailabilityEnabled) {
-      items.addAll(await _fetchHttpItems(AppConfig.baseUrl, category));
+    if (items.isEmpty) {
+      try {
+        items.addAll(await _fetchHttpItems(AppConfig.baseUrl, category));
+      } catch (e) {
+        debugPrint('[itemsCache] chainz HTTP fallback failed: $e');
+      }
     }
     if (items.isEmpty) {
-      throw Exception(
-        AppConfig.e2AvailabilityEnabled
-            ? 'e2 catalogue empty for $category (no chainz2 HTTP fallback)'
-            : 'No items for $category',
-      );
+      throw Exception('No items for $category (e2 empty and chainz HTTP empty)');
     }
     // Presign Storj image fields so CachedNetworkImage / Image.network work
     // without public bucket policy. Safe for TMDB/http URLs (left unchanged).
