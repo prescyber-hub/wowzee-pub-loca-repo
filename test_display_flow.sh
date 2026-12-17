@@ -13,7 +13,7 @@
 set -uo pipefail
 
 REPO="garfieldotieno/loca_v6"
-PKG="com.example.loca_v6"
+PKG="com.wowzee.loca"
 PORT=8440
 APK="/tmp/loca_v6-latest.apk"
 

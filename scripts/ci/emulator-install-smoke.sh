@@ -14,7 +14,7 @@ adb wait-for-device
 out="$(adb install -r "$APK" 2>&1)"
 echo "$out"
 if echo "$out" | grep -q '^Success'; then
-  adb shell dumpsys package com.example.loca_v6 | grep -E 'versionCode|targetSdk|primaryCpuAbi' | head -4
+  adb shell dumpsys package com.wowzee.loca | grep -E 'versionCode|targetSdk|primaryCpuAbi' | head -4
   echo "✅ installs cleanly on Android 14 (x86_64)"
   exit 0
 fi

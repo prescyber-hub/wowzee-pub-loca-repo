@@ -29,7 +29,6 @@ import 'services/torrent_download_service.dart';
 import 'services/tv_remote_service.dart';
 import 'services/display_streaming_service.dart';
 import 'services/dial_service.dart';
-import 'services/e2_availability_service.dart';
 import 'services/chain_client.dart';
 import 'services/device_registration_service.dart';
 import 'services/auth_service.dart';
@@ -64,7 +63,6 @@ enum _ScanStep {
   pair,
   surface,
 }
-
 
 /// Process on the landing glass. First save is the number. After that, the
 /// message. Nothing opens a sheet — the keys land on the card.
@@ -119,14 +117,14 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
       '&tr=wss://tracker.openwebtorrent.com';
 
   Tx get _testMovieTx => Tx(
-        clientDeviceId: -1, // synthetic: never persisted to the local DB
-        type: 'item_purchase',
-        amount: 0,
-        transactionId: kTestMovieTxnId,
-        item: kTestMovieName,
-        category: 'ent.movies',
-        createdAt: DateTime.now().toUtc().toIso8601String(),
-      );
+    clientDeviceId: -1, // synthetic: never persisted to the local DB
+    type: 'item_purchase',
+    amount: 0,
+    transactionId: kTestMovieTxnId,
+    item: kTestMovieName,
+    category: 'ent.movies',
+    createdAt: DateTime.now().toUtc().toIso8601String(),
+  );
 
   /// Prepends the seed unless the list already carries it.
   List<Tx> _withTestMovie(List<Tx> list) {
@@ -158,18 +156,20 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
 
   List<Tx> transactions = [];
   List<Payment> payments = [];
-  Map<String, String> _purchaseImages = {}; // transaction_id -> item image url, for Purchase rows
+  Map<String, String> _purchaseImages =
+      {}; // transaction_id -> item image url, for Purchase rows
   String currentStatus = 'Ready';
   String _walletStatus = 'inactive';
-  bool _authActive = false; // Supabase session
-  bool _storeActive = false; // catalog store (sb)
-  bool _chainActive = false; // Celo Sepolia reachable
+  bool _authActive = false; // auth/health/wallet balances (chainz3 REST)
+  bool _storeActive = false; // catalogues/transactions access (chainz3 REST)
+  bool _chainActive = false; // mirrors _authActive (green = auth/health/wallet)
   Timer? _indicatorTimer;
   // Regular / Streaming horizontal swipe pages (see
   // product_backlog.md #4). Streaming owns ent.movies/ent.tv_shows content
   // exclusively -- Regular excludes it so nothing appears in both lists.
-  late final PageController _pageController =
-      PageController(initialPage: widget.initialPage);
+  late final PageController _pageController = PageController(
+    initialPage: widget.initialPage,
+  );
   late int _currentPage = widget.initialPage;
   // Setup row (Streaming page, garage mode): "paired" = a second device
   // completed the /share handshake this session. Polled from the local
@@ -212,7 +212,8 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
   // connect to network ADB (:5555) every 3s. A bare connect does not start
   // the ADB handshake, so the TV shows no "allow debugging?" prompt. Only
   // the instruction line uses it -- the remote itself stays on the v2 stack.
-  static const String _kPairPrompt = 'tap Pair, then type the code the TV shows';
+  static const String _kPairPrompt =
+      'tap Pair, then type the code the TV shows';
   // Shown in turn while probing. Budget Android-TV boxes (Vitron/"SMART_TV"
   // and the like) have no AOSP "Developer options / Build ×7" menu at all --
   // just Settings › Common / Accounts / System Info -- so we do NOT send the
@@ -262,6 +263,7 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
       '"${d.itemName}" won\'t restart · stop Wowzee, then open again',
     );
   }
+
   int _probeHint = 0;
   // Every screen the last scan found; the chip cycles through them.
   List<DiscoveredTv> _displayChoices = const [];
@@ -292,6 +294,7 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
   // sequence, or to trigger the landing card's brief error reaction.
   int _landingReplay = 0;
   int _landingError = 0;
+
   /// Native CELO on device key (preflight + contract gas).
   BigInt? _celoBalWei;
   int _streamReplay = 0;
@@ -325,6 +328,7 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
   /// kiosk reports back. Drives the vertical transport tucked under that row.
   String? _playingTxnId;
   Map<String, dynamic>? _playbackStatus;
+
   /// Phone UI: casting to TV while kiosk prebuffers (~30 MB).
   bool _displayBuffering = false;
   double _displayBufferPct = 0;
@@ -337,12 +341,12 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
   bool isFirstTime = true;
   String itemType = 'digital';
   double stPrice = 0.0;
-  Timer? _refreshTimer;
   Timer? _verificationTimer;
   String? currentPeerId;
   String? deviceId;
   bool isTweakedAccount = false;
-  double _previousBalance = 0.0; // Credit notification: track last known balance
+  double _previousBalance =
+      0.0; // Credit notification: track last known balance
   final ActivationManager _activationManager = ActivationManager();
   final ConnectionService _connectionService = ConnectionService();
 
@@ -353,14 +357,14 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
 
   // ── Physical / Callback Delivery ─────────────────────────────────────────
   /// Keyed by buyer's transaction_id (purchase side) or drop_txn_id (agent side).
-  final Map<String, DeliveryButtonState>   _deliveryStates  = {};
-  final Map<String, String>                _dropTxnIds      = {}; // buyer_txn_id → drop_txn_id
-  final Map<String, DeliveryCallService>   _callServices    = {};
-  final Map<String, Timer>                 _statusTimers    = {};
-  final Map<String, DeliveryClip?>         _lastClips       = {};
-  final AudioPlayer                        _clipPlayer      = AudioPlayer();
-  VideoPlayerController?                   _videoController;
-  String?                                  _activeVideoKey;  // stateKey owning the current video
+  final Map<String, DeliveryButtonState> _deliveryStates = {};
+  final Map<String, String> _dropTxnIds = {}; // buyer_txn_id → drop_txn_id
+  final Map<String, DeliveryCallService> _callServices = {};
+  final Map<String, Timer> _statusTimers = {};
+  final Map<String, DeliveryClip?> _lastClips = {};
+  final AudioPlayer _clipPlayer = AudioPlayer();
+  VideoPlayerController? _videoController;
+  String? _activeVideoKey; // stateKey owning the current video
 
   @override
   void initState() {
@@ -444,8 +448,11 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
         priceStr = '0';
       }
       stPrice = double.tryParse(priceStr) ?? 0.0;
-      itemType = widget.itemForPayment!['itemType'] ?? 'digital'; // Default digital
-      debugPrint('🔍 Parsed item: price=$price (type: ${price.runtimeType}), stPrice=$stPrice, itemType=$itemType');
+      itemType =
+          widget.itemForPayment!['itemType'] ?? 'digital'; // Default digital
+      debugPrint(
+        '🔍 Parsed item: price=$price (type: ${price.runtimeType}), stPrice=$stPrice, itemType=$itemType',
+      );
     }
 
     // Fetch data
@@ -457,17 +464,6 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
     // Prior session may have confirmed Wowzee on the TV — prefer Launch over Install.
     unawaited(TvStage.instance.restorePersistedAppKnown());
 
-    // Auto-refresh every 30 seconds
-    _refreshTimer = Timer.periodic(const Duration(seconds: 12), (_) async {
-      try {
-        debugPrint('⏰ Timer triggered: Refreshing wallet and database records...');
-        await Wallet.instance.refreshWallet();
-        _fetchDatabaseRecords(); // Refresh database records
-      } catch (e) {
-        debugPrint('❌ Auto-refresh error: $e');
-      }
-    });
-
     _checkTweakedStatus();
     _activationManager.addListener(_onLocationChanged);
 
@@ -475,7 +471,7 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
     _onConnectionChanged();
     // Re-probe auth + store so green/yellow light up after boot (not only on tunnel events).
     _indicatorTimer?.cancel();
-    _indicatorTimer = Timer.periodic(const Duration(seconds: 12), (_) {
+    _indicatorTimer = Timer.periodic(const Duration(seconds: 8), (_) {
       if (mounted) unawaited(_refreshAuthIndicator());
     });
 
@@ -490,8 +486,8 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
   }
 
   void _onConnectionChanged() {
-    // Indicators: Supabase session (green) + catalog store probe (yellow).
-    // Chainz2 tunnel status is separate from store reachability.
+    // Indicators: green = auth/health/wallet balances (chainz3 REST),
+    // yellow = catalogues/transactions access (chainz3 REST).
     unawaited(_refreshAuthIndicator());
   }
 
@@ -499,48 +495,54 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
     try {
       await AuthService.instance.ensureUserId();
     } catch (_) {}
-    // Dual-rail language (same as landing page1):
-    //   green  = auth path up (Celo RPC when celoEnabled, else chainz2 HTTP)
-    //   yellow = e2 catalogue / images bucket reachable
-    //   down   = red + grey
-    // With celoEnabled=false, rpcReachable always fails → permanent Inactive.
-    var ok = false;
-    try {
-      if (AppConfig.celoEnabled) {
-        ok = await ChainClient.instance.rpcReachable;
-      } else {
-        final uri = Uri.parse('${AppConfig.baseUrl}/');
-        final res = await http
-            .get(uri, headers: AppConfig.defaultHeaders)
-            .timeout(const Duration(seconds: 4));
-        ok = res.statusCode > 0 && res.statusCode < 600;
-      }
-    } catch (e) {
-      debugPrint('📶 wallet auth indicator probe failed: $e');
-      ok = false;
-    }
-    var store = false;
-    if (AppConfig.e2AvailabilityEnabled) {
+    final deviceId = AuthService.instance.currentUserId;
+    Future<bool> respondsSuccessfully(String path) async {
       try {
-        store = await E2AvailabilityService.instance.probeReachable();
+        final response = await http
+            .get(
+              Uri.parse('${AppConfig.baseUrl}$path'),
+              headers: AppConfig.defaultHeaders,
+            )
+            .timeout(const Duration(seconds: 4));
+        return response.statusCode >= 200 && response.statusCode < 300;
       } catch (_) {
-        store = false;
+        return false;
       }
     }
-    final chain = ok;
+
+    // Both rails require every capability named by the indicator contract.
+    final green =
+        deviceId.isNotEmpty &&
+        await respondsSuccessfully('/health') &&
+        await respondsSuccessfully('/api/flags/$deviceId') &&
+        await respondsSuccessfully('/device/info/$deviceId');
+
+    var catalogue = false;
+    if (deviceId.isNotEmpty) {
+      for (final path in <String>[
+        '/items?category=ent.movies&page=0&limit=1',
+        '/items?category=ent.tv_shows&page=0&limit=1',
+        '/items?category=pr.physical_plus&page=0&limit=1',
+      ]) {
+        if (await respondsSuccessfully(path)) {
+          catalogue = true;
+          break;
+        }
+      }
+    }
+    final transactions =
+        deviceId.isNotEmpty &&
+        await respondsSuccessfully('/device/transactions/$deviceId');
+    final yellow = catalogue && transactions;
     if (!mounted) return;
     setState(() {
-      _authActive = ok;
-      _storeActive = store;
-      _chainActive = chain;
-      // Active = auth rail up (can talk to chainz2 / redeem TAC), not Celo.
-      _walletStatus = ok ? 'active' : 'inactive';
+      _authActive = green;
+      _storeActive = yellow;
+      _chainActive = green; // green dot = auth/health/wallet
+      _walletStatus = green && yellow ? 'active' : 'inactive';
     });
     debugPrint(
-      '📶 wallet indicators '
-      '${AppConfig.celoEnabled ? "celo" : "chainz2"}=${ok ? "green" : "off"} '
-      'bucket=${store ? "yellow" : "off"} base=${AppConfig.baseUrl} '
-      'err=${AuthService.instance.lastAuthError ?? "-"}',
+      '📶 indicators chainz3=${green ? "green" : "red/gray"} store=${yellow ? "yellow" : "gray"} base=${AppConfig.baseUrl}',
     );
   }
 
@@ -585,18 +587,13 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
       });
     });
 
-    // Restart the timer if it's not active
-    if (_refreshTimer == null || !_refreshTimer!.isActive) {
-      _refreshTimer = Timer.periodic(const Duration(seconds: 12), (_) async {
-        debugPrint('⏰ Timer triggered: Refreshing wallet and database records...');
-        await Wallet.instance.refreshWallet();
-        _fetchDatabaseRecords();
-      });
-    }
   }
 
   String _txnSignature(List<Tx> list) => list
-      .map((t) => '${t.transactionId}|${t.type}|${t.amount}|${t.item}|${t.category}')
+      .map(
+        (t) =>
+            '${t.transactionId}|${t.type}|${t.amount}|${t.item}|${t.category}',
+      )
       .join(';');
 
   void _applyTransactions(List<Tx> next) {
@@ -623,7 +620,9 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
 
   Future<void> _fetchDatabaseRecords() async {
     if (AppConfig.isGarageMode) {
-      debugPrint('🧪 Garage mode: using autogenerated transactions, skipping backend/local DB');
+      debugPrint(
+        '🧪 Garage mode: using autogenerated transactions, skipping backend/local DB',
+      );
       setState(() {
         transactions = _generateGarageModeTransactions();
       });
@@ -668,7 +667,9 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
           _applyTransactions(backendTransactions);
         }
         debugPrint('💰 Updated balance: $backendBalance (from backend)');
-        debugPrint('🔄 Transactions updated: ${transactions.length} (remote ${backendTransactions.length})');
+        debugPrint(
+          '🔄 Transactions updated: ${transactions.length} (remote ${backendTransactions.length})',
+        );
       } catch (backendError) {
         debugPrint(
           '⚠️ Backend fetch failed: $backendError — keeping local transactions',
@@ -678,8 +679,9 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
           try {
             final device = await getDeviceByDeviceId(deviceId);
             if (device != null) {
-              final localTransactions =
-                  await getTransactionsForDevice(device.id!);
+              final localTransactions = await getTransactionsForDevice(
+                device.id!,
+              );
               if (mounted) {
                 _applyTransactions(localTransactions);
               }
@@ -707,7 +709,6 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
       throw e;
     }
   }
-
 
   Future<void> _refreshCeloBalance() async {
     try {
@@ -752,7 +753,11 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
       if (key != null && c != null && c.value.isInitialized) {
         final pos = c.value.position.inMilliseconds;
         final dur = c.value.duration.inMilliseconds;
-        final done = _watchCompleted(pos, dur, playerCompleted: c.value.isCompleted);
+        final done = _watchCompleted(
+          pos,
+          dur,
+          playerCompleted: c.value.isCompleted,
+        );
         unawaited(_writeBookmark(key, pos, dur, done));
       }
     }
@@ -764,7 +769,6 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
     TvRemoteService.instance.removeListener(_onWowzeePeersChanged);
     DisplayStreamingService.instance.removeListener(_onDisplayTargetChanged);
     _playbackPoll?.cancel();
-    _refreshTimer?.cancel(); // Stop timer to prevent leaks
     _verificationTimer?.cancel(); // Stop verification timer
     _connectionService.stopMonitoring();
     debugPrint('🛑 Timers stopped and resources disposed.');
@@ -813,9 +817,15 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
       setState(() => isTweakedAccount = Wallet.instance.accountTweaked);
     }
 
-    // Credit notification — fires when balance increases between polls.
+    // Zap-era toast: any balance increase showed "+N ST credited" (including
+    // after episode purchases when polls raced). Stubbed — reload/TAC use
+    // their own snackbars on the landing path.
+    const kZapCreditToastEnabled = false;
     final newBalance = Wallet.instance.balance;
-    if (newBalance > _previousBalance && _previousBalance > 0 && mounted) {
+    if (kZapCreditToastEnabled &&
+        newBalance > _previousBalance &&
+        _previousBalance > 0 &&
+        mounted) {
       final credited = (newBalance - _previousBalance).toStringAsFixed(0);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -824,7 +834,9 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
           behavior: SnackBarBehavior.floating,
         ),
       );
-      debugPrint('🔔 Credit notification: +$credited ST (${_previousBalance} → $newBalance)');
+      debugPrint(
+        '🔔 Credit notification: +$credited ST (${_previousBalance} → $newBalance)',
+      );
     }
     _previousBalance = newBalance;
 
@@ -832,9 +844,15 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
     final live = Wallet.instance.transactions;
     // Prefer non-empty live; if wallet briefly publishes empty during refresh, keep UI.
     if (live.isNotEmpty && mounted) {
-      final merged = _withTestMovie(_mergeTxLists(transactions, List<Tx>.from(live)));
-      final before = transactions.map((x) => '${x.transactionId ?? x.id}:${x.amount}').join('|');
-      final after = merged.map((x) => '${x.transactionId ?? x.id}:${x.amount}').join('|');
+      final merged = _withTestMovie(
+        _mergeTxLists(transactions, List<Tx>.from(live)),
+      );
+      final before = transactions
+          .map((x) => '${x.transactionId ?? x.id}:${x.amount}')
+          .join('|');
+      final after = merged
+          .map((x) => '${x.transactionId ?? x.id}:${x.amount}')
+          .join('|');
       if (before != after) {
         setState(() => transactions = merged);
         _rememberTxnCount(merged);
@@ -864,10 +882,14 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
 
   void _rememberTxnCount(List<Tx> list) {
     final n = list
-        .where((t) => t.category != 'ent.movies' && t.category != 'ent.tv_shows')
+        .where(
+          (t) => t.category != 'ent.movies' && t.category != 'ent.tv_shows',
+        )
         .length;
     _persistedTxnCount = n;
-    SharedPreferences.getInstance().then((p) => p.setInt('wallet_txn_count', n));
+    SharedPreferences.getInstance().then(
+      (p) => p.setInt('wallet_txn_count', n),
+    );
   }
 
   Future<void> _loadTxnCount() async {
@@ -901,7 +923,8 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
     // Until DeviceBound: copy address only — no SMS|TAC (idle is not bound).
     final act = DeviceRegistrationService.activation.value;
     if (act.phase != ActivationPhase.bound) {
-      final addr = act.address ??
+      final addr =
+          act.address ??
           await DeviceRegistrationService.copyActivationAddress();
       if (addr != null && addr.isNotEmpty) {
         await Clipboard.setData(ClipboardData(text: addr));
@@ -913,48 +936,23 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
             'Press Copy and share that address to $pay for platform, to start activation';
         _landingReplay++;
       });
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(
-          addr == null
-              ? 'Wallet not ready'
-              : 'Address copied. Share to $pay for platform activation.',
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            addr == null
+                ? 'Wallet not ready'
+                : 'Address copied. Share to $pay for platform activation.',
+          ),
         ),
-      ));
+      );
       return;
     }
+    // Fast landing: skip MSISDN registration. Process opens paste once; next
+    // Process loads field/clipboard → TAC redeem or SMS payment-claim.
     if (_landCapture == _LandCapture.none) {
       setState(() {
-        _landCapture = _LandCapture.choose;
-        _landGuide = 'SMS pay · or type TAC-…';
-        _landInput.clear();
-        _landingReplay++;
-      });
-      return;
-    }
-    if (_landCapture == _LandCapture.confirm) {
-      _landPrompted = false;
-      _startLandResolve();
-      return;
-    }
-    if (_landCapture == _LandCapture.choose) {
-      final typed = _landInput.text.trim();
-      final data = await Clipboard.getData(Clipboard.kTextPlain);
-      final clip = data?.text?.trim() ?? '';
-      if (!mounted) return;
-      final tac = (typed.toLowerCase().contains('confirmed') ? null : _extractTac(typed)) ??
-          (clip.toLowerCase().contains('confirmed') ? null : _extractTac(clip));
-      if (tac != null) {
-        setState(() {
-          _landCapture = _LandCapture.tac;
-          _landGuide = 'activating $tac';
-        });
-        await _redeemTac(tac);
-        return;
-      }
-      // SMS path: always collect MSISDN for this submission (never skip).
-      setState(() {
-        _landCapture = _LandCapture.number;
-        _landGuide = 'your number (this SMS pay)';
+        _landCapture = _LandCapture.sms;
+        _landGuide = 'Paste M-Pesa SMS or TAC-… · Process';
         _landInput.clear();
         _landingReplay++;
       });
@@ -963,48 +961,48 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
       });
       return;
     }
-    if (_landCapture == _LandCapture.number) {
-      final digits = _landInput.text.replaceAll(RegExp(r'\D'), '');
-      if (digits.length < 9) {
-        setState(() {
-          _landGuide = 'need the full number for this SMS';
-          _landingError++;
-        });
-        return;
-      }
-      final p = await SharedPreferences.getInstance();
-      await p.setString('wallet_pay_number', digits);
-      // Optional on-chain msisdn snapshot for this line (re-bind); registration used zero.
-      final uid = Wallet.instance.deviceId ?? '';
-      if (uid.isNotEmpty) {
-        if (AppConfig.celoEnabled) {
-        unawaited(ChainClient.instance.bindDevice(uid, msisdn: digits));
-      }
-      }
-      if (!mounted) return;
+    if (_landCapture == _LandCapture.confirm) {
+      _landPrompted = false;
+      _startLandResolve();
+      return;
+    }
+    // Legacy choose/number → same paste path (no phone gate).
+    if (_landCapture == _LandCapture.choose ||
+        _landCapture == _LandCapture.number) {
       setState(() {
         _landCapture = _LandCapture.sms;
-        _landGuide = _kPasteGuide;
-        _landInput.clear();
+        _landGuide = 'Paste M-Pesa SMS or TAC-… · Process';
         _landingReplay++;
       });
-      _landFocus.unfocus();
       return;
     }
     if (_landCapture == _LandCapture.tac) {
       return;
     }
-    // SMS paste phase only.
+    // Paste phase: TAC-… or M-Pesa SMS (clipboard or field).
     final typed = _landInput.text.trim();
     final data = await Clipboard.getData(Clipboard.kTextPlain);
     final clip = data?.text?.trim() ?? '';
     if (!mounted) return;
+    final tac =
+        (typed.toLowerCase().contains('confirmed')
+            ? null
+            : _extractTac(typed)) ??
+        (clip.toLowerCase().contains('confirmed') ? null : _extractTac(clip));
+    if (tac != null) {
+      setState(() {
+        _landCapture = _LandCapture.tac;
+        _landGuide = 'activating $tac';
+      });
+      await _redeemTac(tac);
+      return;
+    }
     final body = typed.toLowerCase().contains('confirmed')
         ? typed
         : (clip.toLowerCase().contains('confirmed') ? clip : '');
     if (body.isEmpty) {
       setState(() {
-        _landGuide = 'copy the M-Pesa message, then Process';
+        _landGuide = 'Paste M-Pesa SMS or TAC-… · Process';
         _landingError++;
       });
       return;
@@ -1018,7 +1016,10 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
   /// normalised to upper-case with the dash. Returns null when there's no TAC.
   static String? _extractTac(String s) {
     if (s.isEmpty) return null;
-    final m = RegExp(r'TAC-?([A-Za-z0-9]{6,12})', caseSensitive: false).firstMatch(s);
+    final m = RegExp(
+      r'TAC-?([A-Za-z0-9]{6,12})',
+      caseSensitive: false,
+    ).firstMatch(s);
     if (m == null) return null;
     return 'TAC-${m.group(1)!.toUpperCase()}';
   }
@@ -1060,15 +1061,17 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
         });
         return;
       }
-      debugPrint('🔄 [tac-reload] REST redeem $code device=$uid');
 
+      debugPrint('🔄 [tac-reload] REST redeem code=$code device=$uid');
+
+      // Optional on-chain path (desk default: celoEnabled=false → pure chainz3).
       if (AppConfig.celoEnabled) {
         final submitted = await ChainClient.instance.requestRedeem(code);
         if (!submitted) {
           if (!mounted) return;
           setState(() {
             _landBusy = false;
-            _landGuide = 'TAC not confirmed on-chain';
+            _landGuide = 'TAC not confirmed on-chain — need CELO or try again';
             _landingError++;
             _landCapture = _LandCapture.none;
           });
@@ -1077,43 +1080,72 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
         if (!mounted) return;
         _cancelLandCapture();
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Activating $code on-chain…')),
+          SnackBar(content: Text('Activating $code on-chain — confirming…')),
         );
         unawaited(Wallet.instance.refreshWallet());
         _startLandBalanceWatch(code);
         return;
       }
 
-      final ok = await E2AvailabilityService.instance.putTacOutbox(
-        userId: uid,
-        code: code,
-      );
-      if (!ok) {
+      // Pure REST → chainz3 /api/tac/redeem (no Storj / Supabase / iDrive outbox).
+      final uri = Uri.parse('${AppConfig.baseUrl}/api/tac/redeem');
+      final response = await http
+          .post(
+            uri,
+            headers: {
+              ...AppConfig.defaultHeaders,
+              'Content-Type': 'application/json',
+            },
+            body: jsonEncode({
+              'device_id': uid,
+              'code': code,
+            }),
+          )
+          .timeout(const Duration(seconds: 15));
+
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        debugPrint(
+          '❌ [tac-reload] HTTP ${response.statusCode}: ${response.body}',
+        );
         if (!mounted) return;
         setState(() {
           _landBusy = false;
           _landGuide =
-              'could not redeem TAC (${E2AvailabilityService.lastWriteError ?? "error"})';
+              'could not redeem TAC (HTTP ${response.statusCode})';
           _landingError++;
           _landCapture = _LandCapture.none;
         });
         return;
       }
 
-      final newBal = E2AvailabilityService.lastRedeemNewBalance;
-      final tokens = E2AvailabilityService.lastRedeemTokens;
+      double? newBal;
+      num? tokens;
+      try {
+        final decoded = jsonDecode(response.body);
+        if (decoded is Map) {
+          if (decoded['new_balance'] is num) {
+            newBal = (decoded['new_balance'] as num).toDouble();
+          }
+          if (decoded['tokens'] is num) {
+            tokens = decoded['tokens'] as num;
+          }
+        }
+      } catch (_) {}
+
       if (newBal != null) {
         await Wallet.instance.applyRemoteBalance(newBal);
       } else {
         await Wallet.instance.refreshWallet();
+        newBal = Wallet.instance.balance;
       }
+
       if (!mounted) return;
       _cancelLandCapture();
-      final bal = Wallet.instance.balance;
       final msg = tokens != null
-          ? 'TAC $code +${tokens.toStringAsFixed(0)} ST → ${bal.toStringAsFixed(0)} ST'
-          : 'TAC $code credited — ${bal.toStringAsFixed(0)} ST';
+          ? 'TAC $code +${tokens.toString()} ST → ${newBal.toStringAsFixed(0)} ST'
+          : 'TAC $code credited — ${newBal.toStringAsFixed(0)} ST';
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+      debugPrint('✅ [tac-reload] $msg');
       _startLandBalanceWatch(code);
     } catch (e) {
       debugPrint('❌ [tac-reload] $e');
@@ -1143,41 +1175,43 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
     });
   }
 
-  /// After an outbox reload PUT, watch the Supabase balance for the credit to
-  /// land. chainz2 drains wallets/{uid}/outbox/payment_*, runs the two-sided
-  /// match against the admin SIM's received SMS, credits, and writes
-  /// client_device.json; refreshWallet() reads that back. Poll ~2 min then
-  /// stop — the credit sticks whenever it lands, this only surfaces it sooner.
+  /// After TAC/SMS REST, poll chainz device/info briefly so UI tracks credit.
   void _startLandBalanceWatch(String ref) {
     _landResolveTimer?.cancel();
     _landRef = ref;
     final startBal = Wallet.instance.balance;
     var tries = 0;
-    _landResolveTimer = Timer.periodic(const Duration(seconds: 8), (t) {
+    // Fast poll after TAC/SMS direct REST credit.
+    _landResolveTimer = Timer.periodic(const Duration(seconds: 3), (t) {
       tries++;
       if (!mounted || _landRef != ref) {
         t.cancel();
         return;
       }
-      unawaited(Wallet.instance.refreshWallet().then((_) {
-        if (!mounted) return;
-        // Credit landed → the batch closed; clear the partial tally.
-        if (Wallet.instance.balance > startBal) {
-          _resetPartials();
-          setState(() {});
-          t.cancel();
-        }
-      }));
-      if (tries >= 15) t.cancel();
+      unawaited(
+        Wallet.instance.refreshWallet().then((_) {
+          if (!mounted) return;
+          if (Wallet.instance.balance > startBal) {
+            _resetPartials();
+            setState(() {});
+            t.cancel();
+          }
+        }),
+      );
+      if (tries >= 8) t.cancel();
     });
   }
 
   Future<void> _ingestSms(String body) async {
+    debugPrint(
+      '📱 [sms-reconciliation] _ingestSms entry: body="$body", baseUrl=${AppConfig.baseUrl}',
+    );
     // Safety: if a TAC reaches here (not an M-Pesa confirmation), redeem it
     // instead of trying to parse a ref/amount out of it.
     if (!body.toLowerCase().contains('confirmed')) {
       final tac = _extractTac(body);
       if (tac != null) {
+        debugPrint('📱 [sms-reconciliation] TAC detected in SMS body: $tac');
         await _redeemTac(tac);
         return;
       }
@@ -1198,14 +1232,21 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
       // is all it needs. Strictly Supabase: PUT the reload to
       // wallets/{uid}/outbox/payment_* (anon + RLS); chainz2 drains it, matches,
       // credits -> the balance object updates. No HTTP server.
-      final refM = RegExp(r'^\s*([A-Z0-9]{8,12})\s+Confirmed', caseSensitive: false)
-          .firstMatch(body);
-      final amtM = RegExp(r'Ksh\s*([\d,]+(?:\.\d+)?)', caseSensitive: false)
-          .firstMatch(body);
+      final refM = RegExp(
+        r'^\s*([A-Z0-9]{8,12})\s+Confirmed',
+        caseSensitive: false,
+      ).firstMatch(body);
+      final amtM = RegExp(
+        r'Ksh\s*([\d,]+(?:\.\d+)?)',
+        caseSensitive: false,
+      ).firstMatch(body);
       final ref = refM?.group(1)?.toUpperCase();
       final amount = amtM != null
           ? double.tryParse(amtM.group(1)!.replaceAll(',', ''))
           : null;
+      debugPrint(
+        '📱 [sms-reconciliation] Parsed: ref=$ref, amount=$amount, min=${AppConfig.mintFloorKsh}, baseUrl=${AppConfig.baseUrl}',
+      );
       if (ref == null || amount == null || amount <= 0) {
         setState(() {
           _landBusy = false;
@@ -1223,42 +1264,68 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
         if (!ok) {
           setState(() {
             _landBusy = false;
-            _landGuide = 'payment not confirmed on-chain — need CELO or try again';
+            _landGuide =
+                'payment not confirmed on-chain — need CELO or try again';
             _landingError++;
           });
           return;
         }
       } else {
-        ok = await E2AvailabilityService.instance.putPaymentOutbox(
-          userId: uid,
-          ref: ref,
-          amountKsh: amount,
-          raw: body,
+        debugPrint(
+          '📱 [sms-reconciliation] Calling putPaymentOutbox: uid=$uid, ref=$ref, amountKsh=$amount, baseUrl=${AppConfig.baseUrl}',
+        );
+        final uri = Uri.parse('${AppConfig.baseUrl}/api/wallet/payment-claim');
+        final response = await http
+            .post(
+              uri,
+              headers: {
+                ...AppConfig.defaultHeaders,
+                'Content-Type': 'application/json',
+              },
+              body: jsonEncode({
+                'device_id': uid,
+                'ref': ref,
+                'amount_ksh': amount,
+                'raw': body,
+              }),
+            )
+            .timeout(const Duration(seconds: 15));
+        ok = response.statusCode >= 200 && response.statusCode < 300;
+        debugPrint(
+          '📱 [sms-reconciliation] payment-claim HTTP ${response.statusCode}: ${response.body}',
         );
         if (!mounted) return;
         if (!ok) {
           setState(() {
             _landBusy = false;
-            _landGuide =
-                'could not send (${E2AvailabilityService.lastWriteError ?? "REST"})';
+            _landGuide = 'could not send payment-claim (${response.statusCode})';
             _landingError++;
           });
           return;
         }
-        final payBal = E2AvailabilityService.lastPaymentNewBalance;
-        if (payBal != null) {
-          await Wallet.instance.applyRemoteBalance(payBal);
-        }
+        // Apply credit immediately when chainz already matched + closed batch.
+        try {
+          final decoded = jsonDecode(response.body);
+          if (decoded is Map) {
+            final credited = decoded['credited'];
+            num? bal;
+            if (credited is Map && credited['new_balance'] is num) {
+              bal = credited['new_balance'] as num;
+            } else if (decoded['new_balance'] is num) {
+              bal = decoded['new_balance'] as num;
+            }
+            if (bal != null) {
+              await Wallet.instance.applyRemoteBalance(bal.toDouble());
+            }
+          }
+        } catch (_) {}
       }
       if (ok) {
-        // Classify by regex-parsed amount vs the minimum: at/above = a single
-        // payment (credits on its own); below = a partial counted against the
-        // running total until it crosses the minimum.
         final min = AppConfig.mintFloorKsh;
         final String note;
         if (amount >= min) {
           _resetPartials();
-          note = 'Single payment submitted — confirming…';
+          note = 'Payment $ref submitted — ${Wallet.instance.balance.toStringAsFixed(0)} ST';
         } else {
           _partialCount++;
           _partialTotal += amount;
@@ -1266,11 +1333,14 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
           note = _partialTotal >= min
               ? '$_partialCount partials · ${_partialTotal.toStringAsFixed(0)}/${min.toStringAsFixed(0)} — confirming…'
               : '$_partialCount partial${_partialCount == 1 ? '' : 's'} · '
-                  '${_partialTotal.toStringAsFixed(0)}/${min.toStringAsFixed(0)} KSh · '
-                  'send ${(min - _partialTotal).ceil()} more';
+                    '${_partialTotal.toStringAsFixed(0)}/${min.toStringAsFixed(0)} KSh · '
+                    'send ${(min - _partialTotal).ceil()} more';
         }
         _cancelLandCapture();
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(note)));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(note)));
+        unawaited(Wallet.instance.refreshWallet());
         _startLandBalanceWatch(ref);
       } else {
         setState(() {
@@ -1280,7 +1350,7 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
         });
       }
     } catch (e) {
-      debugPrint('❌ Reload submit error: $e');
+      debugPrint('❌ [sms-reconciliation] Reload submit error: $e');
       if (!mounted) return;
       setState(() {
         _landBusy = false;
@@ -1290,8 +1360,112 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
     }
   }
 
-  /// Phase 3: ask the backend where the pasted payment stands, every 4s for
-  /// about two minutes. While pending, prompt the receiving side (Termux
+  /// Standardize transaction types: for credit-type transactions (gift, credit,
+  /// purchase_token) that represent the EXACT SAME payment (same transaction ID),
+  /// keep only one. purchase_token (gold coin) takes priority as the standardized
+  /// LOAD behavior. This prevents the "double entry" issue where token reloads
+  /// through TAC codes or SMS flow create both a purchase_token and a credit
+  /// transaction item with different designs (gold vs regular).
+  ///
+  /// IMPORTANT: This function NOW preserves transactions by transactionId first,
+  /// and only collapses duplicates that share the SAME transactionId. Two separate
+  /// credit transactions with the same amount but different transactionIds (e.g.
+  /// two separate SMS loads) are both kept - only truly duplicate entries are removed.
+  static List<Tx> _standardizeCreditTypes(List<Tx> txns) {
+    // First, group by transactionId to remove true duplicates (same record appearing
+    // in both local cache and live poll). The map key already handles this in
+    // _mergeTxLists, but we do it here too for safety.
+    final byTxnId = <String, Tx>{};
+    for (final t in txns) {
+      final key = t.transactionId ?? 'id_${t.id}';
+      // Keep the first occurrence - if a purchase_token exists for this key, prefer it
+      if (!byTxnId.containsKey(key)) {
+        byTxnId[key] = t;
+      } else {
+        // If existing is credit/gift and new is purchase_token, replace
+        final existing = byTxnId[key]!;
+        if (t.type == 'purchase_token' && existing.type != 'purchase_token') {
+          byTxnId[key] = t;
+        }
+      }
+    }
+
+    // Now from the deduplicated set, only collapse credit-type transactions that
+    // truly represent the same payment (same amount AND same category/source pattern).
+    // We group by amount but only collapse if there are multiple with the SAME type
+    // pattern that would indicate a genuine duplicate vs. separate loading events.
+    final stdTxns = byTxnId.values.toList();
+
+    // Group credit-type transactions by amount for potential collapsing
+    final creditByAmount = <double, List<Tx>>{};
+    for (final t in stdTxns) {
+      final id = t.transactionId ?? '';
+      final isCredit =
+          t.type == 'credit' || t.type == 'gift' || t.type == 'purchase_token';
+      if (isCredit && t.amount > 0) {
+        // Only group if we have multiple credits - track their transactionIds
+        // to distinguish genuine duplicates from separate loading events
+        if (creditByAmount[t.amount] == null) {
+          creditByAmount[t.amount] = [];
+        }
+        // Add with its transactionId to distinguish separate events
+        creditByAmount[t.amount]!.add(t);
+      }
+    }
+
+    // For amounts with multiple credit-type transactions:
+    // - If ALL are purchase_token: keep only one (genuine duplicate)
+    // - If there's a mix of purchase_token and credit: keep purchase_token (standardized LOAD)
+    // - If ALL are credit (no purchase_token): keep ALL - two separate SMS loads
+    //   with same amount are distinct events, not duplicates
+    final result = <Tx>[];
+
+    // First add all non-credit transactions
+    for (final t in stdTxns) {
+      final isCredit =
+          t.type == 'credit' || t.type == 'gift' || t.type == 'purchase_token';
+      if (!isCredit || t.amount == 0) {
+        result.add(t);
+      }
+    }
+
+    // Now handle credit-type transactions by amount
+    for (final entry in creditByAmount.entries) {
+      final amount = entry.key;
+      final credits = entry.value;
+
+      if (credits.length <= 1) {
+        // Only one credit transaction for this amount - keep it
+        result.addAll(credits);
+      } else {
+        // Multiple credits for same amount - apply priority logic
+        final purchaseTokens = credits
+            .where((t) => t.type == 'purchase_token')
+            .toList();
+        final creditsOnly = credits
+            .where((t) => t.type != 'purchase_token')
+            .toList();
+
+        if (purchaseTokens.isNotEmpty) {
+          // There's at least one purchase_token - keep the purchase_token(s)
+          // and remove the credit(s) (standardized LOAD behavior)
+          result.addAll(purchaseTokens);
+          // Don't add the credit-only ones - they're duplicates from the
+          // same loading flow that created both types
+        } else {
+          // No purchase_token - ALL are separate SMS/credit loads, keep all of them
+          // Two separate 30 KSH SMS loads are two distinct transactions
+          result.addAll(credits);
+        }
+      }
+    }
+
+    // Sort by creation time (newest first)
+    result.sort((a, b) => (b.createdAt ?? '').compareTo(a.createdAt ?? ''));
+
+    return result;
+  }
+
   /// forwarder / admin) once to look for this ref, and again a minute on.
   void _startLandResolve() {
     _landResolveTimer?.cancel();
@@ -1312,30 +1486,41 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
     _landResolveTries++;
     try {
       final client = await MpesaClient.client;
-      final res = await client.get(Uri.parse(
+      final res = await client.get(
+        Uri.parse(
           '${AppConfig.baseUrl}/api/sms/resolve?ref=${Uri.encodeQueryComponent(ref)}'
-          '&device_id=${Uri.encodeQueryComponent(uid)}'));
+          '&device_id=${Uri.encodeQueryComponent(uid)}',
+        ),
+      );
       if (!mounted || _landRef != ref) return;
       final data = jsonDecode(res.body);
       final status = data is Map ? data['status'] as String? : null;
       if (status == 'credited') {
         final c = data['credited'];
         _cancelLandCapture();
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text(c is Map
-              ? 'Credited ${c['tokens']} ST (ref $ref). Balance ${c['new_balance']}.'
-              : 'Credited (ref $ref).'),
-        ));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              c is Map
+                  ? 'Credited ${c['tokens']} ST (ref $ref). Balance ${c['new_balance']}.'
+                  : 'Credited (ref $ref).',
+            ),
+          ),
+        );
         unawaited(Wallet.instance.refreshWallet());
         return;
       }
       if (status == 'confirmed') {
         final need = (data['need'] as num?)?.toInt() ?? 0;
         _cancelLandCapture();
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text('Confirmed $ref · send $need ksh more to reach '
-              '${AppConfig.mintFloorKsh.toInt()}'),
-        ));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Confirmed $ref · send $need ksh more to reach '
+              '${AppConfig.mintFloorKsh.toInt()}',
+            ),
+          ),
+        );
         return;
       }
       if (status == 'mismatch') {
@@ -1350,11 +1535,15 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
       final promptDue = !_landPrompted || _landResolveTries == 15;
       if (promptDue) {
         _landPrompted = true;
-        unawaited(client.post(
-          Uri.parse('${AppConfig.baseUrl}/api/sms/prompt'),
-          headers: {'Content-Type': 'application/json'},
-          body: jsonEncode({'ref': ref, 'device_id': uid}),
-        ).then((_) {}, onError: (_) {}));
+        unawaited(
+          client
+              .post(
+                Uri.parse('${AppConfig.baseUrl}/api/sms/prompt'),
+                headers: {'Content-Type': 'application/json'},
+                body: jsonEncode({'ref': ref, 'device_id': uid}),
+              )
+              .then((_) {}, onError: (_) {}),
+        );
         setState(() => _landGuide = 'payment pending · asking the receiver');
       }
     } catch (e) {
@@ -1363,11 +1552,11 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
     if (!mounted) return;
     if (_landResolveTries >= 30) {
       _landResolveTimer?.cancel();
-      setState(() => _landGuide = 'still pending · credits once confirmed · Check');
+      setState(
+        () => _landGuide = 'still pending · credits once confirmed · Check',
+      );
     }
   }
-
-
 
   @override
   Widget build(BuildContext context) {
@@ -1384,7 +1573,9 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
     // excludes it entirely so nothing appears in both lists (see
     // product_backlog.md #4).
     final entTxns = transactions
-        .where((t) => t.category == 'ent.movies' || t.category == 'ent.tv_shows')
+        .where(
+          (t) => t.category == 'ent.movies' || t.category == 'ent.tv_shows',
+        )
         .toList();
     // While one title is playing on the stream page, that morphed row is the
     // only occupant. Stop clears _playingTxnId and the rest come back.
@@ -1399,7 +1590,9 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
                 t.item == _localDownload?.itemName;
           }).toList();
     final regularTxns = transactions
-        .where((t) => t.category != 'ent.movies' && t.category != 'ent.tv_shows')
+        .where(
+          (t) => t.category != 'ent.movies' && t.category != 'ent.tv_shows',
+        )
         .toList();
     final landCount = (!_recordsBootstrapped && regularTxns.isEmpty)
         ? _persistedTxnCount
@@ -1477,238 +1670,300 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
                   return Stack(
                     children: [
                       Column(
-                    children: [
-                      // Page dots only. "Stream locked" chip removed while pad/display
-                      // lock is active — lock is already clear from Unlock + pad state.
-                      _buildPageDots(),
-                      const SizedBox(height: 12),
+                        children: [
+                          // Page dots only. "Stream locked" chip removed while pad/display
+                          // lock is active — lock is already clear from Unlock + pad state.
+                          _buildPageDots(),
+                          const SizedBox(height: 12),
 
-                      if (_videoController != null &&
-                          _videoController!.value.isInitialized)
-                        _buildInlineVideoPlayer(),
+                          if (_videoController != null &&
+                              _videoController!.value.isInitialized)
+                            _buildInlineVideoPlayer(),
 
-                      Expanded(
-                        child: ScrollConfiguration(
-                          behavior: ScrollConfiguration.of(context).copyWith(
-                            dragDevices: {
-                              ...PointerDeviceKind.values,
-                            },
-                          ),
-                          child: PageView(
-                            controller: _pageController,
-                            physics: tvLocked
-                                ? const NeverScrollableScrollPhysics()
-                                : const PageScrollPhysics(),
-                            onPageChanged: (i) {
-                              if (tvLocked && i != 1) {
-                                WidgetsBinding.instance.addPostFrameCallback((_) {
-                                  if (_pageController.hasClients) {
-                                    _pageController.jumpToPage(1);
+                          Expanded(
+                            child: ScrollConfiguration(
+                              behavior: ScrollConfiguration.of(context)
+                                  .copyWith(
+                                    dragDevices: {...PointerDeviceKind.values},
+                                  ),
+                              child: PageView(
+                                controller: _pageController,
+                                physics: tvLocked
+                                    ? const NeverScrollableScrollPhysics()
+                                    : const PageScrollPhysics(),
+                                onPageChanged: (i) {
+                                  if (tvLocked && i != 1) {
+                                    WidgetsBinding.instance
+                                        .addPostFrameCallback((_) {
+                                          if (_pageController.hasClients) {
+                                            _pageController.jumpToPage(1);
+                                          }
+                                        });
+                                    return;
                                   }
-                                });
-                                return;
-                              }
-                              setState(() {
-                                _currentPage = i;
-                                if (i == 0) _landingReplay++;
-                                if (i == 1) _streamReplay++;
-                              });
-                            },
-                            children: [
-                              _buildSwipePage(
-                                card: _HeroCard(
-                                  figure: '$landCount',
-                                  unit: landCount == 1 ? 'transaction' : 'transactions',
-                                  icon: _landCapture == _LandCapture.choose
-                                      ? Icons.swap_horiz
-                                      : _landCapture == _LandCapture.number
+                                  setState(() {
+                                    _currentPage = i;
+                                    if (i == 0) _landingReplay++;
+                                    if (i == 1) _streamReplay++;
+                                  });
+                                },
+                                children: [
+                                  _buildSwipePage(
+                                    card: _HeroCard(
+                                      figure: '$landCount',
+                                      unit: landCount == 1
+                                          ? 'transaction'
+                                          : 'transactions',
+                                      icon: _landCapture == _LandCapture.choose
+                                          ? Icons.swap_horiz
+                                          : _landCapture == _LandCapture.number
                                           ? Icons.phone_outlined
                                           : _landCapture == _LandCapture.sms
-                                              ? Icons.content_paste_go
-                                              : _landCapture == _LandCapture.tac
-                                                  ? Icons.vpn_key_outlined
-                                                  : _landCapture == _LandCapture.confirm
-                                                      ? Icons.hourglass_top
-                                                      : (update?.icon ?? Icons.account_balance_wallet_outlined),
-                                  instruction: _landCapture == _LandCapture.none
-                                      ? (_partialCount > 0 && _partialTotal < AppConfig.mintFloorKsh
-                                          ? '$_partialCount partial${_partialCount == 1 ? '' : 's'} · '
-                                              '${_partialTotal.toInt()}/${AppConfig.mintFloorKsh.toInt()} · '
-                                              'send ${(AppConfig.mintFloorKsh - _partialTotal).ceil()} more'
-                                          : (update?.line ?? 'send ${AppConfig.mintFloorKsh.toInt()} ksh · tap Process'))
-                                      : _landGuide,
-                                  meter: _landCapture == _LandCapture.none ? update?.meter : null,
-                                  onChipTap: _landCapture == _LandCapture.none ? update?.onTap : null,
-                                  chipLabel: update?.label,
-                                  // Only the number is typed on the glass.
-                                  capturing: _landCapture == _LandCapture.number ||
-                                      _landCapture == _LandCapture.choose,
-                                  inputText: _landInput.text,
-                                  stats: [
-                                    _HeroStat('${Wallet.instance.balance.toStringAsFixed(1)} ST', 'Balance'),
-                                    _HeroStat(
-                                      _walletStatus == 'active' ? 'Active' : 'Inactive',
-                                      'Wallet',
-                                      dots: [_chainActive, _storeActive],
-                                    ),
-                                    _HeroStat(_celoBalLabel, 'CELO'),
-                                  ],
-                                  input: _landInput,
-                                  focus: _landFocus,
-                                  keyboard: _landCapture == _LandCapture.number
-                                      ? TextInputType.phone
-                                      : _landCapture == _LandCapture.choose
+                                          ? Icons.content_paste_go
+                                          : _landCapture == _LandCapture.tac
+                                          ? Icons.vpn_key_outlined
+                                          : _landCapture == _LandCapture.confirm
+                                          ? Icons.hourglass_top
+                                          : (update?.icon ??
+                                                Icons
+                                                    .account_balance_wallet_outlined),
+                                      instruction:
+                                          _landCapture == _LandCapture.none
+                                          ? (_partialCount > 0 &&
+                                                    _partialTotal <
+                                                        AppConfig.mintFloorKsh
+                                                ? '$_partialCount partial${_partialCount == 1 ? '' : 's'} · '
+                                                      '${_partialTotal.toInt()}/${AppConfig.mintFloorKsh.toInt()} · '
+                                                      'send ${(AppConfig.mintFloorKsh - _partialTotal).ceil()} more'
+                                                : (update?.line ??
+                                                      'send ${AppConfig.mintFloorKsh.toInt()} ksh · tap Process'))
+                                          : _landGuide,
+                                      meter: _landCapture == _LandCapture.none
+                                          ? update?.meter
+                                          : null,
+                                      onChipTap:
+                                          _landCapture == _LandCapture.none
+                                          ? update?.onTap
+                                          : null,
+                                      chipLabel: update?.label,
+                                      // Only the number is typed on the glass.
+                                      capturing:
+                                          _landCapture == _LandCapture.sms ||
+                                          _landCapture == _LandCapture.number ||
+                                          _landCapture == _LandCapture.choose ||
+                                          _landCapture == _LandCapture.tac,
+                                      inputText: _landInput.text,
+                                      stats: [
+                                        _HeroStat(
+                                          '${Wallet.instance.balance.toStringAsFixed(1)} ST',
+                                          'Balance',
+                                        ),
+                                        _HeroStat(
+                                          _walletStatus == 'active'
+                                              ? 'Active'
+                                              : 'Inactive',
+                                          'Wallet',
+                                          dots: [_chainActive, _storeActive],
+                                        ),
+                                        _HeroStat(_celoBalLabel, 'CELO'),
+                                      ],
+                                      input: _landInput,
+                                      focus: _landFocus,
+                                      keyboard:
+                                          _landCapture == _LandCapture.number
+                                          ? TextInputType.phone
+                                          : _landCapture == _LandCapture.choose
                                           ? TextInputType.text
                                           : TextInputType.multiline,
-                                  onTyped: () => setState(() {}),
-                                  replayTrigger: _landingReplay,
-                                  errorTrigger: _landingError,
-                                  // Long slow blink while a continuous process
-                                  // runs: TV buffering, or a reload confirming.
-                                  busy: _displayBuffering ||
-                                      (_landResolveTimer?.isActive == true),
-                                ),
-                                backOnPressed: () {
-                                  if (_landCapture != _LandCapture.none) {
-                                    _cancelLandCapture();
-                                    return;
-                                  }
-                                  unawaited(_exitToLanding());
-                                },
-                                processLabel: (DeviceRegistrationService.activation.value.phase ==
-                                            ActivationPhase.awaitingFund ||
-                                        DeviceRegistrationService.activation.value.phase ==
-                                            ActivationPhase.failed)
-                                    ? 'Copy'
-                                    : DeviceRegistrationService.activation.value.phase ==
-                                            ActivationPhase.binding
+                                      onTyped: () => setState(() {}),
+                                      replayTrigger: _landingReplay,
+                                      errorTrigger: _landingError,
+                                      // Long slow blink while a continuous process
+                                      // runs: TV buffering, or a reload confirming.
+                                      busy:
+                                          _displayBuffering ||
+                                          (_landResolveTimer?.isActive == true),
+                                    ),
+                                    backOnPressed: () {
+                                      if (_landCapture != _LandCapture.none) {
+                                        _cancelLandCapture();
+                                        return;
+                                      }
+                                      unawaited(_exitToLanding());
+                                    },
+                                    processLabel:
+                                        (DeviceRegistrationService
+                                                    .activation
+                                                    .value
+                                                    .phase ==
+                                                ActivationPhase.awaitingFund ||
+                                            DeviceRegistrationService
+                                                    .activation
+                                                    .value
+                                                    .phase ==
+                                                ActivationPhase.failed)
+                                        ? 'Copy'
+                                        : DeviceRegistrationService
+                                                  .activation
+                                                  .value
+                                                  .phase ==
+                                              ActivationPhase.binding
                                         ? 'Activating…'
                                         : _landCapture == _LandCapture.choose
-                                    ? 'Continue'
-                                    : _landCapture == _LandCapture.number
+                                        ? 'Continue'
+                                        : _landCapture == _LandCapture.number
                                         ? 'Next'
                                         : _landCapture == _LandCapture.sms
-                                            ? (_landBusy ? 'Loading' : 'Paste & load')
-                                            : _landCapture == _LandCapture.tac
-                                                ? '…'
-                                                : _landCapture == _LandCapture.confirm
-                                                    ? 'Check'
-                                                    : 'Process',
-                                processOnPressed: _landBusy ||
-                                        (_landCapture == _LandCapture.confirm &&
-                                            _landResolveTimer?.isActive == true)
-                                    ? null
-                                    : () { unawaited(processPayment()); },
-                                backIcon: _landCapture == _LandCapture.none
-                                    ? Icons.arrow_back
-                                    : Icons.close,
-                                list: _buildFilteredTransactionList(
-                                  regularTxns,
-                                  emptyMessage: 'No transactions available.',
-                                ),
-                              ),
-
-                              _buildSwipePage(
-                                card: _localPlayerActive &&
-                                        _localVideoController != null &&
-                                        _localVideoController!.value.isInitialized
-                                    ? _buildLocalPlayerCard()
-                                    : _scanStep != _ScanStep.idle
-                                    ? _buildScanCard(streamCounts)
-                                    : TvRemoteService.instance.isConnected
-                                    ? const TvTrackpad(
-                                        height: _streamCardH,
-                                        asWalletCard: true,
-                                      )
-                                    : _buildStreamHero(entTxns.length, streamCounts),
-                                backOnPressed: () {
-                                  if (_scanStep == _ScanStep.done) {
-                                    _leaveScan(toIdle: true);
-                                    return;
-                                  }
-                                  if (_scanStep != _ScanStep.idle) {
-                                    _leaveScan(toIdle: false);
-                                    return;
-                                  }
-                                  final locked = TvStage.instance.remotePadLocksStream;
-                                  if (locked) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      const SnackBar(
-                                        content: Text(
-                                          'Streaming locked — tap Unlock on the black bar, or end the display session',
-                                        ),
-                                      ),
-                                    );
-                                    return;
-                                  }
-                                  unawaited(_exitToLanding());
-                                },
-                                processLabel: _tvButtonLabel(),
-                                processOnPressed: _scanProcess(),
-                                // Remote mode on: the bar morphs to
-                                // Lock/Unlock | Launch. Launch has to stay --
-                                // with no DIAL base on the Streamer box, the
-                                // app-link launch is the ONLY way to start
-                                // the kiosk -- so the lock takes the Back
-                                // slot rather than the process slot. Back
-                                // itself is not lost: onWillPop releases the
-                                // pad and then leaves.
-                                evenSplit: _scanStep == _ScanStep.choose ||
-                                    _padBarActive,
-                                splitLeft: _padBarActive
-                                    ? TvStage.instance.label
-                                    : 'Upload',
-                                splitRight:
-                                    _padBarActive ? 'Launch' : 'Display',
-                                splitLeftPressed: _padBarActive
-                                    ? () => unawaited(_tvButtonAction())
-                                    : () {
-                                  setState(() {
-                                    _scanStep = _ScanStep.phone;
-                                    _scanLine = 'resolving address';
-                                  });
-                                  unawaited(TvStage.localIpAddress().then((ip) {
-                                    if (!mounted || _scanStep != _ScanStep.phone) return;
-                                    setState(() {
-                                      _scanLine = ip == null
-                                          ? 'open :8440/share on the other android device'
-                                          : 'open http://$ip:8440/share on the other android device';
-                                    });
-                                  }));
-                                },
-                                splitRightPressed: _padBarActive
-                                    ? () => unawaited(_handleLaunchTap())
-                                    : () {
-                                  setState(() {
-                                    _scanStep = _ScanStep.display;
-                                    _scanLine = 'probing';
-                                  });
-                                  unawaited(_startDisplayScan());
-                                },
-                                backIcon: _scanStep == _ScanStep.idle ||
-                                        _scanStep == _ScanStep.done
-                                    ? Icons.arrow_back
-                                    : Icons.close,
-                                list: Expanded(
-                                  child: Column(
-                                    children: [
-                                      _buildFilteredTransactionList(
-                                        visibleEnt,
-                                        emptyMessage: 'No streaming content yet.',
-                                      ),
-                                    ],
+                                        ? (_landBusy
+                                              ? 'Loading'
+                                              : 'Paste & load')
+                                        : _landCapture == _LandCapture.tac
+                                        ? '…'
+                                        : _landCapture == _LandCapture.confirm
+                                        ? 'Check'
+                                        : 'Process',
+                                    processOnPressed:
+                                        _landBusy ||
+                                            (_landCapture ==
+                                                    _LandCapture.confirm &&
+                                                _landResolveTimer?.isActive ==
+                                                    true)
+                                        ? null
+                                        : () {
+                                            unawaited(processPayment());
+                                          },
+                                    backIcon: _landCapture == _LandCapture.none
+                                        ? Icons.arrow_back
+                                        : Icons.close,
+                                    list: _buildFilteredTransactionList(
+                                      regularTxns,
+                                      emptyMessage:
+                                          'No transactions available.',
+                                    ),
                                   ),
-                                ),
-                              ),
 
-                              if (AppConfig.isAdmin || AppConfig.isAdminRuntime)
-                                _buildAdminReloadsPage(),
-                            ],
+                                  _buildSwipePage(
+                                    card:
+                                        _localPlayerActive &&
+                                            _localVideoController != null &&
+                                            _localVideoController!
+                                                .value
+                                                .isInitialized
+                                        ? _buildLocalPlayerCard()
+                                        : _scanStep != _ScanStep.idle
+                                        ? _buildScanCard(streamCounts)
+                                        : TvRemoteService.instance.isConnected
+                                        ? const TvTrackpad(
+                                            height: _streamCardH,
+                                            asWalletCard: true,
+                                          )
+                                        : _buildStreamHero(
+                                            entTxns.length,
+                                            streamCounts,
+                                          ),
+                                    backOnPressed: () {
+                                      if (_scanStep == _ScanStep.done) {
+                                        _leaveScan(toIdle: true);
+                                        return;
+                                      }
+                                      if (_scanStep != _ScanStep.idle) {
+                                        _leaveScan(toIdle: false);
+                                        return;
+                                      }
+                                      final locked =
+                                          TvStage.instance.remotePadLocksStream;
+                                      if (locked) {
+                                        ScaffoldMessenger.of(
+                                          context,
+                                        ).showSnackBar(
+                                          const SnackBar(
+                                            content: Text(
+                                              'Streaming locked — tap Unlock on the black bar, or end the display session',
+                                            ),
+                                          ),
+                                        );
+                                        return;
+                                      }
+                                      unawaited(_exitToLanding());
+                                    },
+                                    processLabel: _tvButtonLabel(),
+                                    processOnPressed: _scanProcess(),
+                                    // Remote mode on: the bar morphs to
+                                    // Lock/Unlock | Launch. Launch has to stay --
+                                    // with no DIAL base on the Streamer box, the
+                                    // app-link launch is the ONLY way to start
+                                    // the kiosk -- so the lock takes the Back
+                                    // slot rather than the process slot. Back
+                                    // itself is not lost: onWillPop releases the
+                                    // pad and then leaves.
+                                    evenSplit:
+                                        _scanStep == _ScanStep.choose ||
+                                        _padBarActive,
+                                    splitLeft: _padBarActive
+                                        ? TvStage.instance.label
+                                        : 'Upload',
+                                    splitRight: _padBarActive
+                                        ? 'Launch'
+                                        : 'Display',
+                                    splitLeftPressed: _padBarActive
+                                        ? () => unawaited(_tvButtonAction())
+                                        : () {
+                                            setState(() {
+                                              _scanStep = _ScanStep.phone;
+                                              _scanLine = 'resolving address';
+                                            });
+                                            unawaited(
+                                              TvStage.localIpAddress().then((
+                                                ip,
+                                              ) {
+                                                if (!mounted ||
+                                                    _scanStep !=
+                                                        _ScanStep.phone)
+                                                  return;
+                                                setState(() {
+                                                  _scanLine = ip == null
+                                                      ? 'open :8440/share on the other android device'
+                                                      : 'open http://$ip:8440/share on the other android device';
+                                                });
+                                              }),
+                                            );
+                                          },
+                                    splitRightPressed: _padBarActive
+                                        ? () => unawaited(_handleLaunchTap())
+                                        : () {
+                                            setState(() {
+                                              _scanStep = _ScanStep.display;
+                                              _scanLine = 'probing';
+                                            });
+                                            unawaited(_startDisplayScan());
+                                          },
+                                    backIcon:
+                                        _scanStep == _ScanStep.idle ||
+                                            _scanStep == _ScanStep.done
+                                        ? Icons.arrow_back
+                                        : Icons.close,
+                                    list: Expanded(
+                                      child: Column(
+                                        children: [
+                                          _buildFilteredTransactionList(
+                                            visibleEnt,
+                                            emptyMessage:
+                                                'No streaming content yet.',
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+
+                                  if (AppConfig.isAdmin ||
+                                      AppConfig.isAdminRuntime)
+                                    _buildAdminReloadsPage(),
+                                ],
+                              ),
+                            ),
                           ),
-                        ),
+                        ],
                       ),
-                    ],
-                  ),
                       _walletFadeBanner(),
                     ],
                   );
@@ -1719,9 +1974,7 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
         },
       ),
     );
-
   }
-
 
   /// Stable 13-char display form of the device id (same algorithm as the
   /// old card). Full hash is what Copy puts on the clipboard.
@@ -1735,7 +1988,9 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
     if (id.isEmpty || id == 'unknown') return '0000000000000';
     var acc = BigInt.zero;
     for (final code in id.codeUnits) {
-      acc = (acc * BigInt.from(31) + BigInt.from(code)) % BigInt.from(10000000000000);
+      acc =
+          (acc * BigInt.from(31) + BigInt.from(code)) %
+          BigInt.from(10000000000000);
     }
     return acc.toString().padLeft(13, '0');
   }
@@ -1824,7 +2079,6 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
     );
   }
 
-
   /// One full swiped page: card + Back/Process button group + separator +
   /// list, exactly the same structure Regular always had -- Streaming just
   /// supplies different content into the same shell.
@@ -1862,7 +2116,10 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
           elevation: 0,
         ),
         // buttonPrimary hard-codes black text -- invisible on the black bar.
-        child: Text(label, style: AppTextStyles.buttonPrimary.copyWith(color: inkFor(onPressed))),
+        child: Text(
+          label,
+          style: AppTextStyles.buttonPrimary.copyWith(color: inkFor(onPressed)),
+        ),
       );
     }
 
@@ -1917,11 +2174,10 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
                     mainAxisAlignment: MainAxisAlignment.center,
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      if (processLabel == 'Lock' || processLabel == 'Unlock') ...[
+                      if (processLabel == 'Lock' ||
+                          processLabel == 'Unlock') ...[
                         Icon(
-                          processLabel == 'Lock'
-                              ? Icons.lock
-                              : Icons.lock_open,
+                          processLabel == 'Lock' ? Icons.lock : Icons.lock_open,
                           size: 20,
                           color: inkFor(processOnPressed),
                         ),
@@ -1929,7 +2185,9 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
                       ],
                       Text(
                         processLabel,
-                        style: AppTextStyles.buttonPrimary.copyWith(color: inkFor(processOnPressed)),
+                        style: AppTextStyles.buttonPrimary.copyWith(
+                          color: inkFor(processOnPressed),
+                        ),
                       ),
                     ],
                   ),
@@ -1975,19 +2233,24 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
       padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 6.0),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
-        children: List.generate((AppConfig.isAdmin || AppConfig.isAdminRuntime) ? 3 : 2, (i) {
-          final active = i == _currentPage;
-          return AnimatedContainer(
-            duration: const Duration(milliseconds: 200),
-            margin: const EdgeInsets.symmetric(horizontal: 3),
-            width: active ? 18 : 6,
-            height: 6,
-            decoration: BoxDecoration(
-              color: active ? const Color(0xFFEC5D10) : const Color(0xFFEC5D10).withOpacity(0.3),
-              borderRadius: BorderRadius.circular(3),
-            ),
-          );
-        }),
+        children: List.generate(
+          (AppConfig.isAdmin || AppConfig.isAdminRuntime) ? 3 : 2,
+          (i) {
+            final active = i == _currentPage;
+            return AnimatedContainer(
+              duration: const Duration(milliseconds: 200),
+              margin: const EdgeInsets.symmetric(horizontal: 3),
+              width: active ? 18 : 6,
+              height: 6,
+              decoration: BoxDecoration(
+                color: active
+                    ? const Color(0xFFEC5D10)
+                    : const Color(0xFFEC5D10).withOpacity(0.3),
+                borderRadius: BorderRadius.circular(3),
+              ),
+            );
+          },
+        ),
       ),
     );
   }
@@ -2001,14 +2264,17 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
       map[x.transactionId ?? 'id_${x.id}'] = x;
     }
     var out = map.values.toList();
-    // Drop synthetic credit_e2_* seeds when a real credit/gift exists (double entry).
+    // Drop synthetic credit_chainz_* seeds when a real credit/gift exists (double entry).
     final hasRealCredit = out.any((t) {
       final id = t.transactionId ?? '';
-      final isCredit = t.type == 'credit' || t.type == 'gift' || t.type == 'purchase_token';
-      return isCredit && !id.startsWith('credit_e2_');
+      final isCredit =
+          t.type == 'credit' || t.type == 'gift' || t.type == 'purchase_token';
+      return isCredit && !id.startsWith('credit_chainz_');
     });
     if (hasRealCredit) {
-      out = out.where((t) => !(t.transactionId ?? '').startsWith('credit_e2_')).toList();
+      out = out
+          .where((t) => !(t.transactionId ?? '').startsWith('credit_chainz_'))
+          .toList();
     }
     // NOTE: there used to also be a step here that collapsed any credit/gift
     // rows sharing the same (type, amount) pair, on the assumption that a
@@ -2021,9 +2287,16 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
     // `id_$id`) already prevents the one case that step was meant to catch
     // -- the same record appearing in both the local cache and a live poll
     // -- without touching distinct transactions that merely share an
-    // amount, and the credit_e2_ synthetic-seed filter just above handles
+    // amount, and the credit_chainz_ synthetic-seed filter just above handles
     // the placeholder-vs-confirmed-record case by transaction id, not by
     // amount. So nothing further is needed here.
+    //
+    // Standardize credit-type transactions (gift, credit, purchase_token) that
+    // represent the same payment. This prevents the "double entry" issue where
+    // token reloads through tac-codes or SMS flow create both a purchase_token
+    // (gold coin) and a credit (regular design) transaction item. The
+    // purchase_token type takes priority as the standardized LOAD behavior.
+    out = _standardizeCreditTypes(out);
     out.sort((a, b) => (b.createdAt ?? '').compareTo(a.createdAt ?? ''));
     return out;
   }
@@ -2036,7 +2309,9 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
     var completed = 0;
     for (final txn in entTxns) {
       final record = txn.transactionId != null
-          ? TorrentDownloadService.instance.statusForTransaction(txn.transactionId!)
+          ? TorrentDownloadService.instance.statusForTransaction(
+              txn.transactionId!,
+            )
           : null;
       if (record?.state == DownloadState.downloading) downloading++;
       if (record?.state == DownloadState.completed) completed++;
@@ -2050,10 +2325,11 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
   // ---------------------------------------------------------------------
   // Figma design language — file DNWOBWhpm9VyT6au5JW04W, node 1843:153.
   // Tokens taken straight from the design rather than re-derived by eye.
-  static const _kCardFill = Color(0xFFF8EEE4);    // card body (soft beige)
-  static const _kAccent = Color(0xFFEC5D10);      // action button + badges (aligned to app token)
+  static const _kCardFill = Color(0xFFF8EEE4); // card body (soft beige)
+  static const _kAccent = Color(
+    0xFFEC5D10,
+  ); // action button + badges (aligned to app token)
   static const _kPlaceholder = Color(0xFFD9D9D9); // thumb bg + progress track
-
 
   bool _isTacTxn(Tx txn) {
     final item = (txn.item ?? '').toUpperCase();
@@ -2070,7 +2346,10 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
   /// Single canonical code: TAC-XXXXXXXX (no "TAC TAC-…" duplication).
   String _tacCodeOf(Tx txn) {
     final blob = '${txn.item ?? ''} ${txn.transactionId ?? ''}';
-    final m = RegExp(r'TAC-?([A-Za-z0-9]{6,12})', caseSensitive: false).firstMatch(blob);
+    final m = RegExp(
+      r'TAC-?([A-Za-z0-9]{6,12})',
+      caseSensitive: false,
+    ).firstMatch(blob);
     if (m != null) return 'TAC-${m.group(1)!.toUpperCase()}';
     final raw = (txn.item ?? '').trim();
     return raw.isEmpty ? 'TAC' : raw;
@@ -2104,8 +2383,15 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
     var dt = DateTime.tryParse(iso);
     if (dt == null) return null;
     if (!dt.isUtc && !RegExp(r'(Z|[+-]\d\d:?\d\d)$').hasMatch(iso)) {
-      dt = DateTime.utc(dt.year, dt.month, dt.day, dt.hour, dt.minute,
-          dt.second, dt.millisecond);
+      dt = DateTime.utc(
+        dt.year,
+        dt.month,
+        dt.day,
+        dt.hour,
+        dt.minute,
+        dt.second,
+        dt.millisecond,
+      );
     }
     return dt.toLocal();
   }
@@ -2135,7 +2421,9 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
       final name = (txn.item ?? '').trim();
       if (name.isNotEmpty) {
         for (final r in TorrentDownloadService.instance.records) {
-          if (r.itemName == name || r.itemName.contains(name) || name.contains(r.itemName)) {
+          if (r.itemName == name ||
+              r.itemName.contains(name) ||
+              name.contains(r.itemName)) {
             d = r;
             break;
           }
@@ -2157,14 +2445,28 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
       if (day == today) {
         parts.add('Today $hh:$mm');
       } else {
-        const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+        const months = [
+          'Jan',
+          'Feb',
+          'Mar',
+          'Apr',
+          'May',
+          'Jun',
+          'Jul',
+          'Aug',
+          'Sep',
+          'Oct',
+          'Nov',
+          'Dec',
+        ];
         parts.add('${dt.day} ${months[dt.month - 1]} $hh:$mm');
       }
     }
     final tag = _rowTag(txn);
     if (tag.isNotEmpty) parts.add(tag);
     // Download size for ENT rows (visible before / during download when known)
-    final isEnt = txn.category == 'ent.movies' || txn.category == 'ent.tv_shows';
+    final isEnt =
+        txn.category == 'ent.movies' || txn.category == 'ent.tv_shows';
     if (isEnt && (txn.type == 'item_purchase' || txn.type == 'debit')) {
       final sz = _downloadSizeLabel(txn);
       if (sz != null && sz.isNotEmpty) parts.add(sz);
@@ -2199,7 +2501,13 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
   }
 
   String _rowAmount(Tx txn) {
-    final creditTypes = {'gift', 'credit', 'purchase_token', 'zap_completion_customer', 'zap_completion_tweaker'};
+    final creditTypes = {
+      'gift',
+      'credit',
+      'purchase_token',
+      'zap_completion_customer',
+      'zap_completion_tweaker',
+    };
     final amt = txn.amount.abs();
     if (amt == 0) return 'Free';
     if (_isTacTxn(txn) || creditTypes.contains(txn.type)) {
@@ -2212,7 +2520,9 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
   /// a single button label + a progress value for the persistent track.
   /// Replaces the old per-state widget switch — with the split button gone,
   /// the % lives in the track, not in the button.
-  ({String label, VoidCallback? onPressed, double? progress}) _remoteState(Tx txn) {
+  ({String label, VoidCallback? onPressed, double? progress}) _remoteState(
+    Tx txn,
+  ) {
     if (AppConfig.isGarageMode) {
       switch (txn.transactionId) {
         case _garageEntSetupTxnId:
@@ -2225,7 +2535,9 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
           return (
             label: 'Start',
             onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('Garage mode: static preview, no real download')),
+              const SnackBar(
+                content: Text('Garage mode: static preview, no real download'),
+              ),
             ),
             progress: 0.0,
           );
@@ -2233,12 +2545,18 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
           return (label: 'Downloading 47%', onPressed: null, progress: 0.47);
         case _garageEntPlayTxnId:
           // Completed → Class B1 rule: bar = 0.5 (value received = cost paid)
-          return (label: 'Play', onPressed: _playGarageModePlaceholder, progress: 0.5);
+          return (
+            label: 'Play',
+            onPressed: _playGarageModePlaceholder,
+            progress: 0.5,
+          );
       }
     }
 
     final id = txn.transactionId;
-    final d = id != null ? TorrentDownloadService.instance.statusForTransaction(id) : null;
+    final d = id != null
+        ? TorrentDownloadService.instance.statusForTransaction(id)
+        : null;
     if (d == null) {
       // Real-pipeline test entry: kick off an actual download the first
       // time this button is pressed, using the real torrent engine — no
@@ -2259,7 +2577,9 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
       return (
         label: 'Remote',
         onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('No download linked to this purchase yet')),
+          const SnackBar(
+            content: Text('No download linked to this purchase yet'),
+          ),
         ),
         progress: null,
       );
@@ -2269,7 +2589,8 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
         final sz = _fmtBytes(d.totalBytes);
         return (
           label: sz.isEmpty ? 'Download' : 'Download · $sz',
-          onPressed: () => TorrentDownloadService.instance.retryDownload(d.episodeId),
+          onPressed: () =>
+              TorrentDownloadService.instance.retryDownload(d.episodeId),
           progress: 0.0,
         );
       case DownloadState.downloading:
@@ -2281,21 +2602,25 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
         // file first: show "Resuming" so the bar isn't read as a reset.
         if (TorrentDownloadService.instance.isVerifying(d.episodeId)) {
           return (
-            label: p > 0 ? 'Resuming ${(p * 100).toStringAsFixed(0)}%' : 'Resuming…',
+            label: p > 0
+                ? 'Resuming ${(p * 100).toStringAsFixed(0)}%'
+                : 'Resuming…',
             onPressed: null,
             progress: p,
           );
         }
         return (
           label: 'Downloading ${(p * 100).toStringAsFixed(0)}% · Pause',
-          onPressed: () => TorrentDownloadService.instance.pauseDownload(d.episodeId),
+          onPressed: () =>
+              TorrentDownloadService.instance.pauseDownload(d.episodeId),
           progress: p,
         );
       case DownloadState.paused:
         final p = d.progress.clamp(0.0, 1.0);
         return (
           label: 'Paused ${(p * 100).toStringAsFixed(0)}% · Resume',
-          onPressed: () => TorrentDownloadService.instance.resumeDownload(d.episodeId),
+          onPressed: () =>
+              TorrentDownloadService.instance.resumeDownload(d.episodeId),
           progress: p,
         );
       case DownloadState.completed:
@@ -2309,28 +2634,34 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
           // Morph the label through the play-on-display phases so the button is
           // the third surface showing the preload: idle → loading % → playing,
           // with the loading state sitting between the two labels.
-          final isActive = txn.transactionId != null &&
+          final isActive =
+              txn.transactionId != null &&
               txn.transactionId == _displayActiveTxnId;
           final stage = _playbackStatus?['current_stage'] as String?;
           final label = !isActive
               ? 'Play on display'
               : stage == 'playing / pause'
-                  ? '● Playing'
-                  : _displayBuffering
-                      ? 'Loading ${(_displayBufferPct * 100).round()}%'
-                      : 'Play on display';
+              ? '● Playing'
+              : _displayBuffering
+              ? 'Loading ${(_displayBufferPct * 100).round()}%'
+              : 'Play on display';
           return (
             label: label,
             onPressed: () => unawaited(_streamToDisplay(txn)),
             progress: 0.5,
           );
         }
-        return (label: 'Play', onPressed: () => _playDownload(d), progress: 0.5);
+        return (
+          label: 'Play',
+          onPressed: () => _playDownload(d),
+          progress: 0.5,
+        );
       case DownloadState.failed:
         final sz = _fmtBytes(d.totalBytes);
         return (
           label: sz.isEmpty ? 'Restart' : 'Restart · $sz',
-          onPressed: () => TorrentDownloadService.instance.retryDownload(d.episodeId),
+          onPressed: () =>
+              TorrentDownloadService.instance.retryDownload(d.episodeId),
           progress: null,
         );
     }
@@ -2352,7 +2683,6 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
     return status.isGranted;
   }
 
-
   bool _inPip = false;
   bool _pipChromeVisible = false;
   Timer? _pipChromeTimer;
@@ -2365,51 +2695,57 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
     _pipSub = const EventChannel('loca_v6/pip_events')
         .receiveBroadcastStream()
         .listen((dynamic event) {
-      if (event is Map) {
-        final wasInPip = _inPip;
-        final inPip = event.containsKey('inPip') ? event['inPip'] == true : _inPip;
-        if (event.containsKey('inPip') && mounted && inPip != _inPip) {
-          setState(() {
-            _inPip = inPip;
-            if (!inPip) _pipChromeVisible = false;
-          });
-        }
-        if (wasInPip != inPip && event['pipClosed'] != true) {
-          // Surface rebuild can report position 0 for a moment. Keep the
-          // real playhead across that gap.
-          _holdPlayheadUntil = DateTime.now().add(const Duration(seconds: 2));
-        }
-        if (wasInPip && !inPip && _pageController.hasClients) {
-          // Same landing as the entertainment cover Display button.
-          _pageController.jumpToPage(1);
-          if (mounted) setState(() => _currentPage = 1);
-        }
-        final action = event['pipAction'] as String?;
-        final closed = event['pipClosed'] == true;
-        if (closed) {
-          // X on the PiP window. Pause in place; do not restart or drop
-          // the playhead. A finished title stays finished.
-          _pipExpandTimer?.cancel();
-          _pipUserClosed = true;
-          unawaited(_pauseKeepingPlace());
-        } else if (action != null) {
-          if (action == 'rew') {
-            _localTransport('seek_by', positionMs: -10000);
-          } else if (action == 'fwd') {
-            _localTransport('seek_by', positionMs: 10000);
-          } else {
-            final c = _localVideoController;
-            _localTransport((c?.value.isPlaying ?? false) ? 'pause' : 'play');
+          if (event is Map) {
+            final wasInPip = _inPip;
+            final inPip = event.containsKey('inPip')
+                ? event['inPip'] == true
+                : _inPip;
+            if (event.containsKey('inPip') && mounted && inPip != _inPip) {
+              setState(() {
+                _inPip = inPip;
+                if (!inPip) _pipChromeVisible = false;
+              });
+            }
+            if (wasInPip != inPip && event['pipClosed'] != true) {
+              // Surface rebuild can report position 0 for a moment. Keep the
+              // real playhead across that gap.
+              _holdPlayheadUntil = DateTime.now().add(
+                const Duration(seconds: 2),
+              );
+            }
+            if (wasInPip && !inPip && _pageController.hasClients) {
+              // Same landing as the entertainment cover Display button.
+              _pageController.jumpToPage(1);
+              if (mounted) setState(() => _currentPage = 1);
+            }
+            final action = event['pipAction'] as String?;
+            final closed = event['pipClosed'] == true;
+            if (closed) {
+              // X on the PiP window. Pause in place; do not restart or drop
+              // the playhead. A finished title stays finished.
+              _pipExpandTimer?.cancel();
+              _pipUserClosed = true;
+              unawaited(_pauseKeepingPlace());
+            } else if (action != null) {
+              if (action == 'rew') {
+                _localTransport('seek_by', positionMs: -10000);
+              } else if (action == 'fwd') {
+                _localTransport('seek_by', positionMs: 10000);
+              } else {
+                final c = _localVideoController;
+                _localTransport(
+                  (c?.value.isPlaying ?? false) ? 'pause' : 'play',
+                );
+              }
+            }
+            // Expand from PiP back into the app — same playhead, keep playing.
+            // Delay so a close (X) event, which can arrive just after inPip=false,
+            // can cancel this and stay paused.
+            if (!closed && wasInPip && !inPip) {
+              _schedulePipContinue();
+            }
           }
-        }
-        // Expand from PiP back into the app — same playhead, keep playing.
-        // Delay so a close (X) event, which can arrive just after inPip=false,
-        // can cancel this and stay paused.
-        if (!closed && wasInPip && !inPip) {
-          _schedulePipContinue();
-        }
-      }
-    }, onError: (e) => debugPrint('PiP events: $e'));
+        }, onError: (e) => debugPrint('PiP events: $e'));
   }
 
   @override
@@ -2431,7 +2767,8 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
       unawaited(_savePlaybackBookmark());
     }
     if (!_localPlayerActive || _localVideoController == null) return;
-    final playing = _localVideoController!.value.isPlaying ||
+    final playing =
+        _localVideoController!.value.isPlaying ||
         _playbackStatus?['playing'] == true;
 
     // Leave app mid-play → PiP (backup to onUserLeaveHint).
@@ -2518,16 +2855,17 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
     return pos >= dur - 2000;
   }
 
-  Future<void> _writeBookmark(String key, int pos, int dur, bool completed) async {
+  Future<void> _writeBookmark(
+    String key,
+    int pos,
+    int dur,
+    bool completed,
+  ) async {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(
         'loca_pb_$key',
-        jsonEncode({
-          'p': completed ? 0 : pos,
-          'd': dur,
-          'c': completed,
-        }),
+        jsonEncode({'p': completed ? 0 : pos, 'd': dur, 'c': completed}),
       );
     } catch (e) {
       debugPrint('bookmark save failed: $e');
@@ -2541,9 +2879,11 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
     final c = _localVideoController;
     final playerDone = c?.value.isCompleted ?? false;
     var pos = c?.value.position.inMilliseconds ?? _lastStablePosMs;
-    final dur = c?.value.duration.inMilliseconds ??
+    final dur =
+        c?.value.duration.inMilliseconds ??
         ((_playbackStatus?['duration_ms'] as num?)?.toInt() ?? 0);
-    final holding = _holdPlayheadUntil != null &&
+    final holding =
+        _holdPlayheadUntil != null &&
         DateTime.now().isBefore(_holdPlayheadUntil!);
     if (holding && !playerDone && pos < 1000 && _lastStablePosMs > 1500) {
       pos = _lastStablePosMs;
@@ -2556,7 +2896,9 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
     );
   }
 
-  Future<({int pos, int dur, bool completed})?> _readBookmark(String key) async {
+  Future<({int pos, int dur, bool completed})?> _readBookmark(
+    String key,
+  ) async {
     try {
       final prefs = await SharedPreferences.getInstance();
       final raw = prefs.getString('loca_pb_$key');
@@ -2655,12 +2997,14 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
 
   void _disposeLocalPlayer() {
     unawaited(_setKeepScreenOn(false));
-    unawaited(SystemChrome.setPreferredOrientations(const [
-      DeviceOrientation.portraitUp,
-      DeviceOrientation.portraitDown,
-      DeviceOrientation.landscapeLeft,
-      DeviceOrientation.landscapeRight,
-    ]));
+    unawaited(
+      SystemChrome.setPreferredOrientations(const [
+        DeviceOrientation.portraitUp,
+        DeviceOrientation.portraitDown,
+        DeviceOrientation.landscapeLeft,
+        DeviceOrientation.landscapeRight,
+      ]),
+    );
     unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
 
     _setPreferPip(false);
@@ -2684,10 +3028,7 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
   void _holdPlayIntent(bool playing) {
     _playIntent = playing;
     _playIntentUntil = DateTime.now().add(const Duration(milliseconds: 1200));
-    _playbackStatus = {
-      ...?_playbackStatus,
-      'playing': playing,
-    };
+    _playbackStatus = {...?_playbackStatus, 'playing': playing};
     if (mounted) setState(() {});
   }
 
@@ -2709,7 +3050,8 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
     final v = c.value;
     final dur = v.duration.inMilliseconds;
     final pos = v.position.inMilliseconds;
-    final holding = _holdPlayheadUntil != null &&
+    final holding =
+        _holdPlayheadUntil != null &&
         DateTime.now().isBefore(_holdPlayheadUntil!);
     if (!holding || pos > 1500 || v.isCompleted) {
       _lastStablePosMs = pos;
@@ -2760,7 +3102,11 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
     if (!await _ensureStoragePermissionForPlayback()) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Storage permission is required to play the download')),
+          const SnackBar(
+            content: Text(
+              'Storage permission is required to play the download',
+            ),
+          ),
         );
       }
       return;
@@ -2788,7 +3134,9 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
         await ctrl.initialize();
       } catch (e) {
         ctrl.dispose();
-        debugPrint('[play] hardware decode failed ($e) — retrying software-only');
+        debugPrint(
+          '[play] hardware decode failed ($e) — retrying software-only',
+        );
         ctrl = MpvVideoController.file(file, softwareOnly: true);
         try {
           await ctrl.initialize();
@@ -2803,8 +3151,8 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
         final bm = await _readBookmark(key);
         final fileDur = ctrl.value.duration.inMilliseconds;
         final dur = fileDur > 0 ? fileDur : (bm?.dur ?? 0);
-        final finished = bm != null &&
-            (bm.completed || _watchCompleted(bm.pos, dur));
+        final finished =
+            bm != null && (bm.completed || _watchCompleted(bm.pos, dur));
         if (finished) {
           await _clearBookmark(key);
         } else if (bm != null && bm.pos > 1500) {
@@ -2832,7 +3180,9 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
         _localDownload = download;
         _localPlayerActive = true;
         _localFullscreen = false;
-        _playingTxnId = download.transactionId ?? download.episodeId; // morph controls on this row
+        _playingTxnId =
+            download.transactionId ??
+            download.episodeId; // morph controls on this row
         _playbackStatus = {
           'playing': true,
           'position_ms': resumeMs,
@@ -2849,9 +3199,9 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
     } catch (e) {
       debugPrint('[_playDownload] local player failed: $e');
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not play file: $e')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Could not play file: $e')));
       }
     }
   }
@@ -2899,7 +3249,9 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
           });
         }
         unawaited(_savePlaybackBookmark());
-        unawaited(_pipChannel.invokeMethod('setPipPlaying', {'playing': false}));
+        unawaited(
+          _pipChannel.invokeMethod('setPipPlaying', {'playing': false}),
+        );
         break;
       case 'stop':
         _dropBookmark = true;
@@ -2958,31 +3310,37 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
             DeviceOrientation.landscapeLeft,
             DeviceOrientation.landscapeRight,
           ]);
-          await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+          await SystemChrome.setEnabledSystemUIMode(
+            SystemUiMode.immersiveSticky,
+          );
           final ctrl = _localVideoController;
           if (ctrl != null) {
             // ignore: unawaited_futures
-            Navigator.of(context).push(
-              PageRouteBuilder(
-                opaque: true,
-                pageBuilder: (_, __, ___) => _LocalFullscreenPlayer(
-                  controller: ctrl,
-                  onAction: (action, positionMs) =>
-                      _localTransport(action, positionMs: positionMs),
-                ),
-              ),
-            ).then((_) async {
-              await SystemChrome.setPreferredOrientations(const [
-                DeviceOrientation.portraitUp,
-                DeviceOrientation.portraitDown,
-                DeviceOrientation.landscapeLeft,
-                DeviceOrientation.landscapeRight,
-              ]);
-              await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-              if (mounted && _localFullscreen) {
-                setState(() => _localFullscreen = false);
-              }
-            });
+            Navigator.of(context)
+                .push(
+                  PageRouteBuilder(
+                    opaque: true,
+                    pageBuilder: (_, __, ___) => _LocalFullscreenPlayer(
+                      controller: ctrl,
+                      onAction: (action, positionMs) =>
+                          _localTransport(action, positionMs: positionMs),
+                    ),
+                  ),
+                )
+                .then((_) async {
+                  await SystemChrome.setPreferredOrientations(const [
+                    DeviceOrientation.portraitUp,
+                    DeviceOrientation.portraitDown,
+                    DeviceOrientation.landscapeLeft,
+                    DeviceOrientation.landscapeRight,
+                  ]);
+                  await SystemChrome.setEnabledSystemUIMode(
+                    SystemUiMode.edgeToEdge,
+                  );
+                  if (mounted && _localFullscreen) {
+                    setState(() => _localFullscreen = false);
+                  }
+                });
           }
         }
         break;
@@ -2995,7 +3353,10 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
   /// Single full-width action button — Figma shows one undivided button
   /// (r28 scaled, #ec5d0f, BLACK label). Supersedes the 2-segment
   /// Details|primary split, which the design does not have.
-  Widget _singleActionButton({required String label, required VoidCallback? onPressed}) {
+  Widget _singleActionButton({
+    required String label,
+    required VoidCallback? onPressed,
+  }) {
     return SizedBox(
       height: 56,
       width: double.infinity,
@@ -3008,15 +3369,20 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
           disabledForegroundColor: Colors.black54,
           elevation: 0,
           shadowColor: Colors.transparent,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
         ),
         // Animate the label morph (Play on display → Loading N% → ● Playing).
         child: AnimatedSwitcher(
           duration: const Duration(milliseconds: 260),
           transitionBuilder: (child, anim) =>
               FadeTransition(opacity: anim, child: child),
-          child: Text(label,
-              key: ValueKey<String>(label), style: AppTextStyles.buttonLarge),
+          child: Text(
+            label,
+            key: ValueKey<String>(label),
+            style: AppTextStyles.buttonLarge,
+          ),
         ),
       ),
     );
@@ -3039,7 +3405,8 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
 
     final posMs = (s?['position_ms'] as num?)?.toInt() ?? 0;
     final durMs = (s?['duration_ms'] as num?)?.toInt() ?? 0;
-    final played = (s?['played'] as num?)?.toDouble() ??
+    final played =
+        (s?['played'] as num?)?.toDouble() ??
         (durMs > 0 ? (posMs / durMs).clamp(0.0, 1.0) : 0.0);
     // Accept BOTH spellings on purpose. The kiosk renamed this key and
     // changed its units (fraction -> seconds past the playhead), and the two
@@ -3129,7 +3496,9 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
               decoration: BoxDecoration(
                 color: const Color(0xFFEC5D10).withOpacity(0.18),
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: const Color(0xFFEC5D10).withOpacity(0.55)),
+                border: Border.all(
+                  color: const Color(0xFFEC5D10).withOpacity(0.55),
+                ),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -3167,17 +3536,27 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(fmt(posMs),
-                      style: const TextStyle(
-                          fontSize: 9.5, color: Color(0xFF9A7A5E))),
+                  Text(
+                    fmt(posMs),
+                    style: const TextStyle(
+                      fontSize: 9.5,
+                      color: Color(0xFF9A7A5E),
+                    ),
+                  ),
                   Text(
                     'buffered ${((played + ahead).clamp(0.0, 1.0) * 100).round()}%',
                     style: const TextStyle(
-                        fontSize: 9.5, color: Color(0xFFC09070)),
+                      fontSize: 9.5,
+                      color: Color(0xFFC09070),
+                    ),
                   ),
-                  Text(fmt(durMs),
-                      style: const TextStyle(
-                          fontSize: 9.5, color: Color(0xFF9A7A5E))),
+                  Text(
+                    fmt(durMs),
+                    style: const TextStyle(
+                      fontSize: 9.5,
+                      color: Color(0xFF9A7A5E),
+                    ),
+                  ),
                 ],
               ),
               const SizedBox(height: 5),
@@ -3216,8 +3595,9 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
                       widthFactor: played.clamp(0.0, 1.0),
                       child: FractionallySizedBox(
                         alignment: Alignment.centerRight,
-                        widthFactor:
-                            played > 0 ? (behind / played).clamp(0.0, 1.0) : 0.0,
+                        widthFactor: played > 0
+                            ? (behind / played).clamp(0.0, 1.0)
+                            : 0.0,
                         child: Container(
                           decoration: BoxDecoration(
                             color: Colors.white.withOpacity(0.28),
@@ -3242,8 +3622,7 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
                 child: ElevatedButton(
                   // Must use _transport so phone-local play routes to
                   // _localTransport (mpv), not the display command bus.
-                  onPressed: () =>
-                      _transport(isPaused ? 'play' : 'pause'),
+                  onPressed: () => _transport(isPaused ? 'play' : 'pause'),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: _kAccent,
                     foregroundColor: Colors.black,
@@ -3380,15 +3759,15 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
       leadingDistribution: TextLeadingDistribution.even,
     );
     Widget line(String s, TextStyle style) => FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Text(
-            s,
-            textAlign: TextAlign.center,
-            maxLines: 1,
-            softWrap: false,
-            style: style,
-          ),
-        );
+      fit: BoxFit.scaleDown,
+      child: Text(
+        s,
+        textAlign: TextAlign.center,
+        maxLines: 1,
+        softWrap: false,
+        style: style,
+      ),
+    );
     return Container(
       width: d,
       height: d,
@@ -3482,7 +3861,9 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
     String? topBadge,
     Widget? action,
   }) {
-    final imageUrl = txn.transactionId != null ? _purchaseImages[txn.transactionId] : null;
+    final imageUrl = txn.transactionId != null
+        ? _purchaseImages[txn.transactionId]
+        : null;
 
     final card = Container(
       padding: const EdgeInsets.all(14),
@@ -3494,80 +3875,82 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-          if (showThumb) ...[
-            Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                _thumb(imageUrl, fallbackIcon, thumbAsset),
-                const SizedBox(height: 6),
-                SizedBox(
-                  width: 72,
-                  child: Text(
-                    labelA,
-                    textAlign: TextAlign.center,
-                    style: AppTextStyles.caption,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(width: 12),
-          ],
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                // Numbering precedes Label B.
-                Text(
-                  labelB,
-                  style: AppTextStyles.cardTitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                if (!showThumb) ...[
-                  const SizedBox(height: 2),
-                  Text(labelA, style: AppTextStyles.caption),
-                ],
-                if (description != null) ...[
-                  const SizedBox(height: 4),
-                  Text(
-                    description,
-                    style: AppTextStyles.bodySmall,
-                    maxLines: 4,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ],
-                if (progress != null) ...[
-                  const SizedBox(height: 12),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(2),
-                    child: LinearProgressIndicator(
-                      value: progress,
-                      minHeight: 4,
-                      backgroundColor: _kPlaceholder,
-                      valueColor: const AlwaysStoppedAnimation<Color>(_kAccent),
+            if (showThumb) ...[
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  _thumb(imageUrl, fallbackIcon, thumbAsset),
+                  const SizedBox(height: 6),
+                  SizedBox(
+                    width: 72,
+                    child: Text(
+                      labelA,
+                      textAlign: TextAlign.center,
+                      style: AppTextStyles.caption,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ),
                 ],
-              ],
-            ),
-          ),
-          const SizedBox(width: 10),
-          // Column C: always two badges (transaction_item_types.md rule 3).
-          // top = fee, bottom = amount. Spanned across card height.
-          topBadge != null
-              ? Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    _badge(topBadge),
-                    const SizedBox(height: 18),
-                    _badge(mainBadge),
+              ),
+              const SizedBox(width: 12),
+            ],
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  // Numbering precedes Label B.
+                  Text(
+                    labelB,
+                    style: AppTextStyles.cardTitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  if (!showThumb) ...[
+                    const SizedBox(height: 2),
+                    Text(labelA, style: AppTextStyles.caption),
                   ],
-                )
-              : Center(child: _badge(mainBadge)),
+                  if (description != null) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      description,
+                      style: AppTextStyles.bodySmall,
+                      maxLines: 4,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                  if (progress != null) ...[
+                    const SizedBox(height: 12),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(2),
+                      child: LinearProgressIndicator(
+                        value: progress,
+                        minHeight: 4,
+                        backgroundColor: _kPlaceholder,
+                        valueColor: const AlwaysStoppedAnimation<Color>(
+                          _kAccent,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(width: 10),
+            // Column C: always two badges (transaction_item_types.md rule 3).
+            // top = fee, bottom = amount. Spanned across card height.
+            topBadge != null
+                ? Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _badge(topBadge),
+                      const SizedBox(height: 18),
+                      _badge(mainBadge),
+                    ],
+                  )
+                : Center(child: _badge(mainBadge)),
           ],
         ),
       ),
@@ -3576,18 +3959,18 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
     // Gray outer container (transaction_item_types.md §Anatomy) — wraps the
     // beige card AND, when present, the action button as a sibling below it.
     Widget wrapInGray(List<Widget> children) => Container(
-          margin: const EdgeInsets.symmetric(vertical: 8),
-          padding: const EdgeInsets.all(10),
-          decoration: BoxDecoration(
-            color: const Color(0xFFDADADA),
-            borderRadius: BorderRadius.circular(20),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
-            children: children,
-          ),
-        );
+      margin: const EdgeInsets.symmetric(vertical: 8),
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: const Color(0xFFDADADA),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: children,
+      ),
+    );
 
     if (action == null) return wrapInGray([card]);
     return wrapInGray([card, const SizedBox(height: 8), action]);
@@ -3595,19 +3978,21 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
 
   Widget _buildTransactionListItem(Tx txn, int index) {
     final isDrop = txn.type == 'drop';
-    final needsDelivery = (txn.category == 'pr.physical_plus' ||
+    final needsDelivery =
+        (txn.category == 'pr.physical_plus' ||
             txn.category == 'pu.physical_plus' ||
             txn.category == 'pu.callback') ||
         isDrop;
-    final needsRemote = txn.category == 'ent.movies' || txn.category == 'ent.tv_shows';
+    final needsRemote =
+        txn.category == 'ent.movies' || txn.category == 'ent.tv_shows';
 
     // Class A types: gift + load — token reload / reactivation.
     // zap_completion_* = actor reward credits (post-delivery).
     String labelA;
     switch (txn.type) {
       // ── Class A: token reload (credit IN) ──────────────────────────
-      case 'gift':           // admin-issued, no SMS needed
-      case 'credit':         // admin direct credit
+      case 'gift': // admin-issued, no SMS needed
+      case 'credit': // admin direct credit
         labelA = 'Gift';
         break;
       case 'purchase_token': // user self-load via M-Pesa → mint flow
@@ -3636,22 +4021,28 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
 
     Widget? action;
     if (needsRemote) {
-      final matchesPlaying = _playingTxnId != null &&
+      final matchesPlaying =
+          _playingTxnId != null &&
           (txn.transactionId == _playingTxnId ||
-              (txn.transactionId == null && txn.item == _localDownload?.itemName));
+              (txn.transactionId == null &&
+                  txn.item == _localDownload?.itemName));
       final stage = _playbackStatus?['current_stage'] as String?;
       // On the display, hold the single (morphing Loading % → ● Playing) button
       // until the KIOSK reports its player is live, so the control button group
       // appears in sync with the TV's streaming player — not while still
       // buffering. Local playback (no kiosk stage) is unaffected.
-      final displayNotReady = !_localPlayerActive &&
+      final displayNotReady =
+          !_localPlayerActive &&
           txn.transactionId != null &&
           txn.transactionId == _displayActiveTxnId &&
           stage != 'playing / pause';
       final isThisPlaying = matchesPlaying && !displayNotReady;
       action = isThisPlaying
           ? _displayPlayingActionButtons()
-          : _singleActionButton(label: remote!.label, onPressed: remote.onPressed);
+          : _singleActionButton(
+              label: remote!.label,
+              onPressed: remote.onPressed,
+            );
     } else if (needsDelivery) {
       action = _buildDeliveryAction(txn);
     }
@@ -3668,26 +4059,28 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
     //   Class B2 (drop)                       — credit only → bar 1.0
     //   Class C  (zap_completion_*)           — balanced    → bar 0.5
     //   debit (generic backend)               — debit only  → bar 0.0
-    const _classATypes  = {'gift', 'credit', 'purchase_token'};
+    const _classATypes = {'gift', 'credit', 'purchase_token'};
     const _classB1Types = {'item_purchase'};
     const _classB2Types = {'drop'};
-    const _classCTypes  = {'zap_completion_customer', 'zap_completion_tweaker'};
+    const _classCTypes = {'zap_completion_customer', 'zap_completion_tweaker'};
 
     // creditValue: all classes contribute their amount on the credit side.
     final double creditValue =
-        (_classATypes.contains(txn.type)  ||
-         _classB1Types.contains(txn.type) ||
-         _classB2Types.contains(txn.type) ||
-         _classCTypes.contains(txn.type))
-        ? txn.amount : 0.0;
+        (_classATypes.contains(txn.type) ||
+            _classB1Types.contains(txn.type) ||
+            _classB2Types.contains(txn.type) ||
+            _classCTypes.contains(txn.type))
+        ? txn.amount
+        : 0.0;
 
     // debitValue: B1 and C are balanced (cost = value); B2/A are credit-only.
     // Generic debit type always shows empty bar.
     final double debitValue =
         (_classB1Types.contains(txn.type) ||
-         _classCTypes.contains(txn.type)  ||
-         txn.type == 'debit')
-        ? txn.amount : 0.0;
+            _classCTypes.contains(txn.type) ||
+            txn.type == 'debit')
+        ? txn.amount
+        : 0.0;
     final double badgeTotal = creditValue + debitValue;
     final double? progress = needsRemote
         ? remote?.progress
@@ -3784,9 +4177,9 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
     switch (_scanStep) {
       case _ScanStep.idle:
         return () => setState(() {
-              _scanStep = _ScanStep.choose;
-              _scanLine = 'pick a side';
-            });
+          _scanStep = _ScanStep.choose;
+          _scanLine = 'pick a side';
+        });
       case _ScanStep.phone:
         return () => unawaited(_scanPrepare());
       case _ScanStep.permit:
@@ -3815,14 +4208,16 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
     // Release the share session so it stops counting as a running download
     // (torrents are refused while it's live). A transfer still in flight
     // finishes regardless -- the server tracks that separately.
-    unawaited(http
-        .post(
-          Uri.parse('http://127.0.0.1:8440/share-session'),
-          headers: {'Content-Type': 'application/json'},
-          body: jsonEncode({'action': 'reset'}),
-        )
-        .timeout(const Duration(seconds: 4))
-        .then((_) {}, onError: (_) {}));
+    unawaited(
+      http
+          .post(
+            Uri.parse('http://127.0.0.1:8440/share-session'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({'action': 'reset'}),
+          )
+          .timeout(const Duration(seconds: 4))
+          .then((_) {}, onError: (_) {}),
+    );
     setState(() {
       _scanStep = toIdle ? _ScanStep.idle : _ScanStep.choose;
       _scanLine = 'pick a side';
@@ -3834,7 +4229,14 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
   /// What the landing card shows for an app update, or null when there is
   /// none. The icon circle becomes the button (Process stays Process), the
   /// centre line says what's happening, the dashed rule shows the download.
-  ({IconData icon, String line, double? meter, VoidCallback? onTap, String label})? _landingUpdateUi() {
+  ({
+    IconData icon,
+    String line,
+    double? meter,
+    VoidCallback? onTap,
+    String label,
+  })?
+  _landingUpdateUi() {
     final u = AppUpdateService.instance;
     final build = u.latestCode == null ? 'new build' : 'build ${u.latestCode}';
     switch (u.state) {
@@ -3879,7 +4281,6 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
     if (mounted) setState(() {});
   }
 
-
   String _displayStatValue() {
     if (DisplayStreamingService.instance.hasSession) return 'Live';
     if (TvRemoteService.instance.isConnected) return 'Paired';
@@ -3888,10 +4289,10 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
   }
 
   List<_HeroStat> _streamStats((int, int) counts) => [
-        _HeroStat('${counts.$1}', 'Downloading'),
-        _HeroStat('${counts.$2}', 'Completed'),
-        _HeroStat(_displayStatValue(), 'Display'),
-      ];
+    _HeroStat('${counts.$1}', 'Downloading'),
+    _HeroStat('${counts.$2}', 'Completed'),
+    _HeroStat(_displayStatValue(), 'Display'),
+  ];
 
   /// Streaming page, nothing in the scan flow: the running download leads
   /// (its % is the figure, its progress fills the rule); otherwise the
@@ -3904,7 +4305,9 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
     final linked = _displayPaired && _displayClientIp != null && active == null;
     return _HeroCard(
       figure: active != null ? '${(p * 100).round()}%' : '$titles',
-      unit: active != null ? active.itemName : (titles == 1 ? 'title' : 'titles'),
+      unit: active != null
+          ? active.itemName
+          : (titles == 1 ? 'title' : 'titles'),
       icon: active != null
           ? Icons.download_rounded
           : (linked ? Icons.link_off : Icons.movie_outlined),
@@ -3934,11 +4337,17 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
       );
     }
 
-    _HeroStat step(String label, {bool isDone = false, bool current = false, String? value}) =>
-        isDone
-            ? _HeroStat('', label, check: true)
-            : _HeroStat(value ?? (current ? '…' : '—'), label);
-    final sendPct = _scanTotal <= 0 ? 0.0 : (_scanSent / _scanTotal).clamp(0.0, 1.0).toDouble();
+    _HeroStat step(
+      String label, {
+      bool isDone = false,
+      bool current = false,
+      String? value,
+    }) => isDone
+        ? _HeroStat('', label, check: true)
+        : _HeroStat(value ?? (current ? '…' : '—'), label);
+    final sendPct = _scanTotal <= 0
+        ? 0.0
+        : (_scanSent / _scanTotal).clamp(0.0, 1.0).toDouble();
 
     late final String figure;
     late final String unit;
@@ -3957,7 +4366,11 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
         figure = '2/3';
         unit = 'Permit';
         icon = Icons.ios_share;
-        stats = [step('Prepare', isDone: true), step('Permit', current: true), step('Send')];
+        stats = [
+          step('Prepare', isDone: true),
+          step('Permit', current: true),
+          step('Send'),
+        ];
         break;
       case _ScanStep.sending:
         figure = _mb(_scanSent);
@@ -3992,10 +4405,16 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
         figure = '2/3';
         final name = t == null ? 'Pair' : (t.name.isEmpty ? t.host : t.name);
         final n = _displayChoices.length;
-        final at = t == null ? -1 : _displayChoices.indexWhere((d) => d.host == t.host);
+        final at = t == null
+            ? -1
+            : _displayChoices.indexWhere((d) => d.host == t.host);
         unit = n > 1 && at >= 0 ? '$name · ${at + 1} of $n' : name;
         icon = _pairAwaitingCode ? Icons.pin_outlined : Icons.tv;
-        stats = [step('Scan', isDone: true), step('Pair', current: true), step('Launch')];
+        stats = [
+          step('Scan', isDone: true),
+          step('Pair', current: true),
+          step('Launch'),
+        ];
         break;
       case _ScanStep.choose:
       case _ScanStep.idle:
@@ -4031,7 +4450,9 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
       instruction: instruction,
       meter: meter,
       stats: stats,
-      onChipTap: pairing && _displayChoices.length > 1 ? _cycleDisplayChoice : null,
+      onChipTap: pairing && _displayChoices.length > 1
+          ? _cycleDisplayChoice
+          : null,
       chipLabel: pairing && _displayChoices.length > 1 ? 'Switch screen' : null,
       // The TV's code is typed on the card's own centre line, same as the
       // landing card's number/SMS capture.
@@ -4039,7 +4460,8 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
       inputText: _pairInput.text.toUpperCase(),
       input: pairing ? _pairInput : null,
       focus: pairing ? _pairFocus : null,
-      keyboard: TextInputType.visiblePassword, // letters + digits, no autocorrect
+      keyboard:
+          TextInputType.visiblePassword, // letters + digits, no autocorrect
       onTyped: () => setState(() {}),
       errorTrigger: _pairError,
     );
@@ -4095,8 +4517,8 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
         _scanLine = ok
             ? 'release it'
             : reason == 'downgrade'
-                ? 'receiver has a newer build'
-                : 'prepare failed';
+            ? 'receiver has a newer build'
+            : 'prepare failed';
       });
       if (!ok && error != null && error.isNotEmpty) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -4216,10 +4638,14 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
       _displayClientIp = null;
     }
     if (showSnack && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content: Text('Unlinked the display — titles now play on this phone. '
-            'Tap Scan to reconnect a TV.'),
-      ));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Unlinked the display — titles now play on this phone. '
+            'Tap Scan to reconnect a TV.',
+          ),
+        ),
+      );
     }
   }
 
@@ -4271,8 +4697,8 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
         _scanLine = choices.length > 1
             ? 'found ${choices.length} screens · tap the TV icon to switch'
             : TvRemoteService.instance.isConnected
-                ? 'remote already connected · tap Pair'
-                : _kPairPrompt;
+            ? 'remote already connected · tap Pair'
+            : _kPairPrompt;
       }
     });
   }
@@ -4336,6 +4762,7 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
       if (d.host.isEmpty || !seen.add(d.host)) return;
       out.add(d);
     }
+
     for (final d in tv.discovered) {
       if (tv.isKnownKiosk(d.host)) add(d);
     }
@@ -4359,8 +4786,10 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
     if (host != _adbHost) _adbOpen = null;
     _adbHost = host;
     unawaited(_probeAdb());
-    _adbProbeTimer =
-        Timer.periodic(const Duration(seconds: 3), (_) => unawaited(_probeAdb()));
+    _adbProbeTimer = Timer.periodic(
+      const Duration(seconds: 3),
+      (_) => unawaited(_probeAdb()),
+    );
   }
 
   Future<void> _probeAdb() async {
@@ -4369,8 +4798,11 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
     _adbProbing = true;
     var open = false;
     try {
-      final s = await Socket.connect(host, 5555,
-          timeout: const Duration(milliseconds: 900));
+      final s = await Socket.connect(
+        host,
+        5555,
+        timeout: const Duration(milliseconds: 900),
+      );
       s.destroy();
       open = true;
     } catch (_) {}
@@ -4432,7 +4864,8 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
       _scanStep = _ScanStep.pair;
       _pairBusy = true;
       _pairAwaitingCode = false;
-      _scanLine = 'asking ${target.name.isEmpty ? target.host : target.name} for a code';
+      _scanLine =
+          'asking ${target.name.isEmpty ? target.host : target.name} for a code';
     });
 
     // Paired before (this session)? The TV still trusts us -- connecting
@@ -4500,7 +4933,10 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
         _scanLine = 'pairing failed · tap Pair';
       });
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Pairing failed: $why'), backgroundColor: Colors.blueGrey),
+        SnackBar(
+          content: Text('Pairing failed: $why'),
+          backgroundColor: Colors.blueGrey,
+        ),
       );
     }
   }
@@ -4571,9 +5007,13 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
     void onChange() {
       if (tv.isConnected && !done.isCompleted) done.complete(true);
     }
+
     tv.addListener(onChange);
     try {
-      return await done.future.timeout(timeout, onTimeout: () => tv.isConnected);
+      return await done.future.timeout(
+        timeout,
+        onTimeout: () => tv.isConnected,
+      );
     } finally {
       tv.removeListener(onChange);
     }
@@ -4629,13 +5069,16 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
   /// v2 system service, no ADB, nothing Play Protect flags). Uses the kiosk /
   /// display host as the box address, since that is the device we're paired to.
   Future<void> _showTvAppsSheet() async {
-    final host = _displayClientIp ??
+    final host =
+        _displayClientIp ??
         DisplayStreamingService.instance.displayHost ??
         TvRemoteService.instance.connectedHost;
     if (host == null) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('No TV address known yet — pair or scan first')),
+          const SnackBar(
+            content: Text('No TV address known yet — pair or scan first'),
+          ),
         );
       }
       return;
@@ -4658,15 +5101,22 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('Open an app on the TV',
-                    style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700)),
+                const Text(
+                  'Open an app on the TV',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
                 const SizedBox(height: 2),
-                Text('via DIAL · $host',
-                    style: TextStyle(
-                        color: Colors.white.withOpacity(0.4), fontSize: 11)),
+                Text(
+                  'via DIAL · $host',
+                  style: TextStyle(
+                    color: Colors.white.withOpacity(0.4),
+                    fontSize: 11,
+                  ),
+                ),
                 const SizedBox(height: 14),
                 Wrap(
                   spacing: 10,
@@ -4676,29 +5126,40 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
                       GestureDetector(
                         onTap: () async {
                           Navigator.of(ctx).pop();
-                          final ok = await DialService.instance
-                              .launch(app.name, knownHost: host);
+                          final ok = await DialService.instance.launch(
+                            app.name,
+                            knownHost: host,
+                          );
                           if (!mounted) return;
-                          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                            content: Text(ok
-                                ? 'Opening ${app.label} on the TV'
-                                : '${app.label} didn\'t open — the TV may not have it'),
-                            backgroundColor: ok ? orange : Colors.red,
-                          ));
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                ok
+                                    ? 'Opening ${app.label} on the TV'
+                                    : '${app.label} didn\'t open — the TV may not have it',
+                              ),
+                              backgroundColor: ok ? orange : Colors.red,
+                            ),
+                          );
                         },
                         child: Container(
                           padding: const EdgeInsets.symmetric(
-                              horizontal: 16, vertical: 12),
+                            horizontal: 16,
+                            vertical: 12,
+                          ),
                           decoration: BoxDecoration(
                             color: orange.withOpacity(0.18),
                             borderRadius: BorderRadius.circular(12),
                             border: Border.all(color: orange.withOpacity(0.5)),
                           ),
-                          child: Text(app.label,
-                              style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 13.5,
-                                  fontWeight: FontWeight.w600)),
+                          child: Text(
+                            app.label,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
                         ),
                       ),
                   ],
@@ -4709,9 +5170,10 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
                   'needs a certified Android TV. Playback of your own titles '
                   'stays on the pad.',
                   style: TextStyle(
-                      color: Colors.white.withOpacity(0.35),
-                      fontSize: 10.5,
-                      height: 1.4),
+                    color: Colors.white.withOpacity(0.35),
+                    fontSize: 10.5,
+                    height: 1.4,
+                  ),
                 ),
               ],
             ),
@@ -4721,8 +5183,10 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
     );
   }
 
-
-  Widget _buildFilteredTransactionList(List<Tx> txns, {required String emptyMessage}) {
+  Widget _buildFilteredTransactionList(
+    List<Tx> txns, {
+    required String emptyMessage,
+  }) {
     return Expanded(
       child: txns.isEmpty
           ? Center(child: Text(emptyMessage))
@@ -4733,15 +5197,15 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
                 final txn = txns[index];
                 final row = _buildTransactionListItem(txn, index);
                 return KeyedSubtree(
-                  key: ValueKey(txn.transactionId ?? '${txn.type}:${txn.createdAt}:$index'),
+                  key: ValueKey(
+                    txn.transactionId ?? '${txn.type}:${txn.createdAt}:$index',
+                  ),
                   child: row,
                 );
               },
             ),
     );
   }
-
-
 
   // ── Admin: fetch + verify pending reloads ─────────────────────────────
 
@@ -4756,7 +5220,9 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
       if (res.statusCode == 200 && mounted) {
         final data = jsonDecode(res.body);
         setState(() {
-          _pendingReloads = List<Map<String, dynamic>>.from(data['pending'] ?? []);
+          _pendingReloads = List<Map<String, dynamic>>.from(
+            data['pending'] ?? [],
+          );
         });
       }
     } catch (e) {
@@ -4766,7 +5232,10 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _verifyReload(Map<String, dynamic> record, StateSetter setDialogState) async {
+  Future<void> _verifyReload(
+    Map<String, dynamic> record,
+    StateSetter setDialogState,
+  ) async {
     final ref = record['ref'] as String;
     final timestampMs = DateTime.now().millisecondsSinceEpoch;
 
@@ -4774,14 +5243,18 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
 
     // Scan SMS inbox for ref MPESA confirmation on admin phone
     final sms = await PlatformChannels.queryMpesaSmsAfter(
-      (DateTime.now().subtract(const Duration(minutes: 15))).millisecondsSinceEpoch,
+      (DateTime.now().subtract(
+        const Duration(minutes: 15),
+      )).millisecondsSinceEpoch,
     );
 
     if (sms == null) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('No M-Pesa SMS found in the last 15 min. Check admin phone inbox.'),
+            content: Text(
+              'No M-Pesa SMS found in the last 15 min. Check admin phone inbox.',
+            ),
             backgroundColor: Colors.orange,
           ),
         );
@@ -4794,7 +5267,9 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('SMS found but ref $ref not in message. Check inbox manually.'),
+            content: Text(
+              'SMS found but ref $ref not in message. Check inbox manually.',
+            ),
             backgroundColor: Colors.orange,
           ),
         );
@@ -4821,7 +5296,9 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text('✅ Verified! +${respData['tokens_credited']} ST credited to device.'),
+              content: Text(
+                '✅ Verified! +${respData['tokens_credited']} ST credited to device.',
+              ),
               backgroundColor: Colors.green,
             ),
           );
@@ -4842,7 +5319,10 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
       debugPrint('❌ Admin verify error: $e');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Network error: $e'), backgroundColor: Colors.red),
+          SnackBar(
+            content: Text('Network error: $e'),
+            backgroundColor: Colors.red,
+          ),
         );
       }
     }
@@ -4854,13 +5334,13 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
       child: Column(
         children: [
           WalletStatusCard(
-                                  showBalance: false, 
+            showBalance: false,
             balance: Wallet.instance.balance.toDouble(),
             deviceId: deviceId ?? 'unknown',
             walletStatus: _walletStatus,
-                                  authActive: _authActive,
-                                  chainActive: _chainActive,
-                                  storeActive: _storeActive,
+            authActive: _authActive,
+            chainActive: _chainActive,
+            storeActive: _storeActive,
             isTweaked: isTweakedAccount,
             availableHeight: 160,
             isOffline: Wallet.instance.isOffline,
@@ -4911,13 +5391,26 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(ref, style: AppTextStyles.bodyLarge.copyWith(fontWeight: FontWeight.bold, fontFamily: 'monospace')),
+                  Text(
+                    ref,
+                    style: AppTextStyles.bodyLarge.copyWith(
+                      fontWeight: FontWeight.bold,
+                      fontFamily: 'monospace',
+                    ),
+                  ),
                   const SizedBox(height: 4),
-                  Text('KSH ${amountKsh.toStringAsFixed(0)} → $tokens ST', style: AppTextStyles.bodyMedium),
+                  Text(
+                    'KSH ${amountKsh.toStringAsFixed(0)} → $tokens ST',
+                    style: AppTextStyles.bodyMedium,
+                  ),
                   if (ageMin != null)
                     Text(
-                      isExpired ? '⚠️ Expired (${ageMin.toStringAsFixed(0)} min ago)' : '${ageMin.toStringAsFixed(0)} min ago',
-                      style: AppTextStyles.bodySmall.copyWith(color: isExpired ? Colors.red : Colors.grey),
+                      isExpired
+                          ? '⚠️ Expired (${ageMin.toStringAsFixed(0)} min ago)'
+                          : '${ageMin.toStringAsFixed(0)} min ago',
+                      style: AppTextStyles.bodySmall.copyWith(
+                        color: isExpired ? Colors.red : Colors.grey,
+                      ),
                     ),
                 ],
               ),
@@ -4934,18 +5427,35 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
                             return AlertDialog(
                               title: Text('Verify $ref'),
                               content: verifying
-                                  ? const SizedBox(height: 40, child: Center(child: CircularProgressIndicator()))
-                                  : Text('Credit $tokens ST (KSH ${amountKsh.toStringAsFixed(0)}) to device?\n\nAdmin phone SMS will be scanned automatically.'),
+                                  ? const SizedBox(
+                                      height: 40,
+                                      child: Center(
+                                        child: CircularProgressIndicator(),
+                                      ),
+                                    )
+                                  : Text(
+                                      'Credit $tokens ST (KSH ${amountKsh.toStringAsFixed(0)}) to device?\n\nAdmin phone SMS will be scanned automatically.',
+                                    ),
                               actions: [
-                                TextButton(onPressed: () => Navigator.of(dCtx).pop(), child: const Text('Cancel')),
+                                TextButton(
+                                  onPressed: () => Navigator.of(dCtx).pop(),
+                                  child: const Text('Cancel'),
+                                ),
                                 ElevatedButton(
-                                  style: ElevatedButton.styleFrom(backgroundColor: orange),
-                                  onPressed: verifying ? null : () async {
-                                    setDS(() => verifying = true);
-                                    Navigator.of(dCtx).pop();
-                                    await _verifyReload(r, setDS);
-                                  },
-                                  child: const Text('Verify', style: TextStyle(color: Colors.white)),
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: orange,
+                                  ),
+                                  onPressed: verifying
+                                      ? null
+                                      : () async {
+                                          setDS(() => verifying = true);
+                                          Navigator.of(dCtx).pop();
+                                          await _verifyReload(r, setDS);
+                                        },
+                                  child: const Text(
+                                    'Verify',
+                                    style: TextStyle(color: Colors.white),
+                                  ),
                                 ),
                               ],
                             );
@@ -4956,10 +5466,18 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
               style: ElevatedButton.styleFrom(
                 backgroundColor: isExpired ? Colors.grey : orange,
                 foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 8,
+                ),
               ),
-              child: Text(isExpired ? 'Expired' : 'Verify',
-                  style: AppTextStyles.bodyMedium.copyWith(color: Colors.white, fontWeight: FontWeight.w600)),
+              child: Text(
+                isExpired ? 'Expired' : 'Verify',
+                style: AppTextStyles.bodyMedium.copyWith(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
             ),
           ],
         ),
@@ -4978,12 +5496,18 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(Icons.sms_outlined, color: _kAccent.withOpacity(0.4), size: 48),
+                Icon(
+                  Icons.sms_outlined,
+                  color: _kAccent.withOpacity(0.4),
+                  size: 48,
+                ),
                 const SizedBox(height: 12),
                 const Text('No M-Pesa messages yet'),
                 const SizedBox(height: 4),
-                const Text('Incoming receipts appear here automatically',
-                    style: TextStyle(fontSize: 12, color: Colors.black54)),
+                const Text(
+                  'Incoming receipts appear here automatically',
+                  style: TextStyle(fontSize: 12, color: Colors.black54),
+                ),
               ],
             ),
           );
@@ -5038,10 +5562,13 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
                 const SizedBox(height: 6),
                 const SizedBox(
                   width: 72,
-                  child: Text('M-Pesa',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 11, color: Colors.black87),
-                      maxLines: 1, overflow: TextOverflow.ellipsis),
+                  child: Text(
+                    'M-Pesa',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 11, color: Colors.black87),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
               ],
             ),
@@ -5051,16 +5578,25 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(item.ref,
-                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+                  Text(
+                    item.ref,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 14,
+                    ),
+                  ),
                   const SizedBox(height: 2),
-                  Text('KSH ${item.amount.toStringAsFixed(0)}',
-                      style: const TextStyle(fontSize: 13, color: Colors.black87)),
+                  Text(
+                    'KSH ${item.amount.toStringAsFixed(0)}',
+                    style: const TextStyle(fontSize: 13, color: Colors.black87),
+                  ),
                   const SizedBox(height: 4),
-                  Text(item.body,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 11, color: Colors.black54)),
+                  Text(
+                    item.body,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 11, color: Colors.black54),
+                  ),
                 ],
               ),
             ),
@@ -5072,8 +5608,14 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
                 color: statusColor,
                 borderRadius: BorderRadius.circular(20),
               ),
-              child: Text(statusLabel,
-                  style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600)),
+              child: Text(
+                statusLabel,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
             ),
           ],
         ),
@@ -5082,13 +5624,18 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
   }
 
   Widget _buildReloadsTab() {
-    if (_reloadsLoading) return const Center(child: CircularProgressIndicator());
+    if (_reloadsLoading)
+      return const Center(child: CircularProgressIndicator());
     if (_pendingReloads.isEmpty) {
       return Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(Icons.check_circle_outline, color: const Color(0xFFEC5D10).withOpacity(0.4), size: 48),
+            Icon(
+              Icons.check_circle_outline,
+              color: const Color(0xFFEC5D10).withOpacity(0.4),
+              size: 48,
+            ),
             const SizedBox(height: 12),
             const Text('No pending reloads'),
           ],
@@ -5114,11 +5661,16 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text('Handshake Log (${events.length})',
-                      style: const TextStyle(fontWeight: FontWeight.bold)),
+                  Text(
+                    'Handshake Log (${events.length})',
+                    style: const TextStyle(fontWeight: FontWeight.bold),
+                  ),
                   TextButton(
                     onPressed: HandshakeLogger.instance.clear,
-                    child: const Text('Clear', style: TextStyle(color: Color(0xFFEC5D10))),
+                    child: const Text(
+                      'Clear',
+                      style: TextStyle(color: Color(0xFFEC5D10)),
+                    ),
                   ),
                 ],
               ),
@@ -5126,8 +5678,11 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
             Expanded(
               child: events.isEmpty
                   ? const Center(
-                      child: Text('No events yet.\nRestart the app to see boot sequence.',
-                          textAlign: TextAlign.center))
+                      child: Text(
+                        'No events yet.\nRestart the app to see boot sequence.',
+                        textAlign: TextAlign.center,
+                      ),
+                    )
                   : ListView.builder(
                       padding: const EdgeInsets.symmetric(horizontal: 12),
                       itemCount: events.length,
@@ -5139,16 +5694,19 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
                         final bg = e.status == HandshakeStatus.ok
                             ? Colors.green.shade50
                             : e.status == HandshakeStatus.fail
-                                ? Colors.red.shade50
-                                : Colors.orange.shade50;
+                            ? Colors.red.shade50
+                            : Colors.orange.shade50;
                         final border = e.status == HandshakeStatus.ok
                             ? Colors.green.shade200
                             : e.status == HandshakeStatus.fail
-                                ? Colors.red.shade200
-                                : Colors.orange.shade200;
+                            ? Colors.red.shade200
+                            : Colors.orange.shade200;
                         return Container(
                           margin: const EdgeInsets.only(bottom: 6),
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 8,
+                          ),
                           decoration: BoxDecoration(
                             color: bg,
                             borderRadius: BorderRadius.circular(8),
@@ -5157,20 +5715,37 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
                           child: Row(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(e.emoji, style: const TextStyle(fontSize: 16)),
+                              Text(
+                                e.emoji,
+                                style: const TextStyle(fontSize: 16),
+                              ),
                               const SizedBox(width: 8),
                               Expanded(
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Text(e.step.toUpperCase(),
-                                        style: const TextStyle(
-                                            fontSize: 11, fontWeight: FontWeight.bold, letterSpacing: 0.5)),
-                                    Text(e.detail, style: const TextStyle(fontSize: 12)),
+                                    Text(
+                                      e.step.toUpperCase(),
+                                      style: const TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.bold,
+                                        letterSpacing: 0.5,
+                                      ),
+                                    ),
+                                    Text(
+                                      e.detail,
+                                      style: const TextStyle(fontSize: 12),
+                                    ),
                                   ],
                                 ),
                               ),
-                              Text(time, style: const TextStyle(fontSize: 10, color: Colors.black45)),
+                              Text(
+                                time,
+                                style: const TextStyle(
+                                  fontSize: 10,
+                                  color: Colors.black45,
+                                ),
+                              ),
                             ],
                           ),
                         );
@@ -5190,20 +5765,9 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
       final prefs = await SharedPreferences.getInstance();
       tweaked = prefs.getBool('account_tweaked') ?? false;
     }
-    final deviceId = (await SharedPreferences.getInstance()).getString('device_id');
-    if (deviceId != null && AppConfig.e2AvailabilityEnabled) {
-      try {
-        final profile =
-            await E2AvailabilityService.instance.fetchClientDevice(deviceId);
-        if (profile != null) {
-          final v = profile['account_tweaked'];
-          if (v == true || v == 1) tweaked = true;
-          if (v == false || v == 0) tweaked = false;
-        }
-      } catch (e) {
-        debugPrint('e2 tweak probe: $e');
-      }
-    }
+    final deviceId = (await SharedPreferences.getInstance()).getString(
+      'device_id',
+    );
     if (deviceId != null && !tweaked) {
       try {
         final response = await http.get(
@@ -5226,15 +5790,14 @@ class _Page3State extends State<Page3> with WidgetsBindingObserver {
 
   bool _hasValidLocation() {
     final storedLocation = _activationManager.getLocation('Delivery');
-    return storedLocation != null && 
-           storedLocation['lat'] != null && 
-           storedLocation['lon'] != null &&
-           storedLocation['lat'] != 0.0 && 
-           storedLocation['lon'] != 0.0;
+    return storedLocation != null &&
+        storedLocation['lat'] != null &&
+        storedLocation['lon'] != null &&
+        storedLocation['lat'] != 0.0 &&
+        storedLocation['lon'] != 0.0;
   }
 
-
-bool _isNavigatingToDelivery = false;
+  bool _isNavigatingToDelivery = false;
 
   // ── Delivery action buttons ─────────────────────────────────────────────────
 
@@ -5242,10 +5805,10 @@ bool _isNavigatingToDelivery = false;
     final isDrop = txn.type == 'drop';
     // Key: drop card uses drop_txn_id directly; buyer card uses purchase txn_id
     final stateKey = txn.transactionId ?? txn.id.toString();
-    final state    = _deliveryStates[stateKey] ?? DeliveryButtonState.idle;
-    final svc      = _callServices[stateKey];
-    final clip     = _lastClips[stateKey];
-    final orange   = _kAccent;
+    final state = _deliveryStates[stateKey] ?? DeliveryButtonState.idle;
+    final svc = _callServices[stateKey];
+    final clip = _lastClips[stateKey];
+    final orange = _kAccent;
 
     // ─ Agent drop card ─────────────────────────────────────────────────────
     if (isDrop) {
@@ -5277,13 +5840,13 @@ bool _isNavigatingToDelivery = false;
           // Talk — hold to record
           GestureDetector(
             onLongPressStart: (_) => svc?.startPTT(),
-            onLongPressEnd:   (_) => svc?.stopAndSendPTT(),
+            onLongPressEnd: (_) => svc?.stopAndSendPTT(),
             child: _singleActionButton(
               label: svc?.isRecording == true
                   ? '🔴  Recording…'
                   : svc?.pttMode == PttMode.video
-                      ? '📹  Hold to Record'
-                      : '🎤  Hold to Talk',
+                  ? '📹  Hold to Record'
+                  : '🎤  Hold to Talk',
               onPressed: null,
             ),
           ),
@@ -5329,13 +5892,13 @@ bool _isNavigatingToDelivery = false;
             // Talk — hold to record
             GestureDetector(
               onLongPressStart: (_) => svc?.startPTT(),
-              onLongPressEnd:   (_) => svc?.stopAndSendPTT(),
+              onLongPressEnd: (_) => svc?.stopAndSendPTT(),
               child: _singleActionButton(
                 label: svc?.isRecording == true
                     ? '🔴  Recording…'
                     : svc?.pttMode == PttMode.video
-                        ? '📹  Hold to Record'
-                        : '🎤  Hold to Talk',
+                    ? '📹  Hold to Record'
+                    : '🎤  Hold to Talk',
                 onPressed: null,
               ),
             ),
@@ -5347,8 +5910,8 @@ bool _isNavigatingToDelivery = false;
   /// Small pill toggle above the hold button.
   /// Tapping switches between 🎤 Voice and 📹 Video mode.
   Widget _buildModeToggle(DeliveryCallService svc, String stateKey) {
-    final isVideo  = svc.pttMode == PttMode.video;
-    final orange   = _kAccent;
+    final isVideo = svc.pttMode == PttMode.video;
+    final orange = _kAccent;
     return Padding(
       padding: const EdgeInsets.only(bottom: 6),
       child: Row(
@@ -5374,8 +5937,8 @@ bool _isNavigatingToDelivery = false;
 
   Widget _modePill({
     required IconData icon,
-    required String   label,
-    required bool     active,
+    required String label,
+    required bool active,
     required VoidCallback onTap,
   }) {
     return GestureDetector(
@@ -5395,7 +5958,7 @@ bool _isNavigatingToDelivery = false;
             Text(
               label,
               style: AppTextStyles.bodySmall.copyWith(
-                color:      active ? Colors.white : _kAccent,
+                color: active ? Colors.white : _kAccent,
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -5410,10 +5973,7 @@ bool _isNavigatingToDelivery = false;
       tween: Tween(begin: 0.6, end: 1.0),
       duration: const Duration(milliseconds: 800),
       curve: Curves.easeInOut,
-      builder: (ctx, val, child) => Opacity(
-        opacity: val,
-        child: child,
-      ),
+      builder: (ctx, val, child) => Opacity(opacity: val, child: child),
       onEnd: () => setState(() {}), // retrigger
       child: SizedBox(
         height: 56,
@@ -5422,14 +5982,26 @@ bool _isNavigatingToDelivery = false;
           onPressed: null,
           style: ElevatedButton.styleFrom(
             backgroundColor: _kAccent.withOpacity(0.55),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+            ),
           ),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)),
+              const SizedBox(
+                width: 16,
+                height: 16,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: Colors.white,
+                ),
+              ),
               const SizedBox(width: 10),
-              Text('Waiting for agent…', style: AppTextStyles.buttonLarge.copyWith(color: Colors.white)),
+              Text(
+                'Waiting for agent…',
+                style: AppTextStyles.buttonLarge.copyWith(color: Colors.white),
+              ),
             ],
           ),
         ),
@@ -5439,7 +6011,7 @@ bool _isNavigatingToDelivery = false;
 
   Future<void> _handleDelivery(Tx txn) async {
     final txnKey = txn.transactionId ?? txn.id.toString();
-    final state  = _deliveryStates[txnKey] ?? DeliveryButtonState.idle;
+    final state = _deliveryStates[txnKey] ?? DeliveryButtonState.idle;
 
     if (state == DeliveryButtonState.pending) return; // waiting, do nothing
 
@@ -5490,7 +6062,14 @@ bool _isNavigatingToDelivery = false;
         mainAxisSize: MainAxisSize.min,
         children: [
           const SizedBox(height: 12),
-          Container(width: 40, height: 4, decoration: BoxDecoration(color: Colors.grey.shade300, borderRadius: BorderRadius.circular(2))),
+          Container(
+            width: 40,
+            height: 4,
+            decoration: BoxDecoration(
+              color: Colors.grey.shade300,
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
           const SizedBox(height: 16),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -5498,22 +6077,35 @@ bool _isNavigatingToDelivery = false;
               children: [
                 Icon(Icons.delivery_dining, color: orange),
                 const SizedBox(width: 8),
-                Text('Select Delivery Agent', style: AppTextStyles.sectionHeader.copyWith(color: orange)),
+                Text(
+                  'Select Delivery Agent',
+                  style: AppTextStyles.sectionHeader.copyWith(color: orange),
+                ),
               ],
             ),
           ),
           const SizedBox(height: 12),
           ...agents.map((agent) {
-            final label    = agent['label'] as String? ?? agent['device_id'];
+            final label = agent['label'] as String? ?? agent['device_id'];
             final deviceId = agent['device_id'] as String;
-            final isAdmin  = agent['is_admin'] == true;
+            final isAdmin = agent['is_admin'] == true;
             return ListTile(
               leading: CircleAvatar(
                 backgroundColor: orange.withOpacity(0.15),
-                child: Icon(isAdmin ? Icons.admin_panel_settings : Icons.person, color: orange),
+                child: Icon(
+                  isAdmin ? Icons.admin_panel_settings : Icons.person,
+                  color: orange,
+                ),
               ),
               title: Text(label, style: AppTextStyles.bodyLarge),
-              subtitle: isAdmin ? Text('Always available', style: AppTextStyles.bodySmall.copyWith(color: Colors.grey)) : null,
+              subtitle: isAdmin
+                  ? Text(
+                      'Always available',
+                      style: AppTextStyles.bodySmall.copyWith(
+                        color: Colors.grey,
+                      ),
+                    )
+                  : null,
               onTap: () {
                 Navigator.of(ctx).pop();
                 _assignAgent(txn, deviceId);
@@ -5539,16 +6131,16 @@ bool _isNavigatingToDelivery = false;
         body: jsonEncode({
           'buyer_device_id': deviceId ?? 'unknown',
           'agent_device_id': agentDeviceId,
-          'buyer_txn_id':    txnKey,
-          'item_title':      txn.item ?? 'Physical Delivery',
-          'amount':          txn.amount,
-          'category':        txn.category,
+          'buyer_txn_id': txnKey,
+          'item_title': txn.item ?? 'Physical Delivery',
+          'amount': txn.amount,
+          'category': txn.category,
         }),
       );
 
       if (res.statusCode == 200) {
-        final data       = jsonDecode(res.body);
-        final dropTxnId  = data['drop_txn_id'] as String;
+        final data = jsonDecode(res.body);
+        final dropTxnId = data['drop_txn_id'] as String;
         if (mounted) {
           setState(() => _dropTxnIds[txnKey] = dropTxnId);
         }
@@ -5569,44 +6161,53 @@ bool _isNavigatingToDelivery = false;
       }
     } catch (e) {
       debugPrint('❌ Assign error: $e');
-      if (mounted) setState(() => _deliveryStates[txnKey] = DeliveryButtonState.idle);
+      if (mounted)
+        setState(() => _deliveryStates[txnKey] = DeliveryButtonState.idle);
     }
   }
 
   // ── Poll agent_ready status ──────────────────────────────────────────────────
 
-  void _startStatusPoll(String txnKey, String dropTxnId, String agentDeviceId, String category) {
+  void _startStatusPoll(
+    String txnKey,
+    String dropTxnId,
+    String agentDeviceId,
+    String category,
+  ) {
     _statusTimers[txnKey]?.cancel();
-    _statusTimers[txnKey] = Timer.periodic(
-      const Duration(seconds: 5),
-      (_) async {
-        try {
-          final res = await http.get(
-            Uri.parse('${AppConfig.baseUrl}/api/delivery/physical/status/$dropTxnId'),
-          );
-          if (res.statusCode == 200) {
-            final data = jsonDecode(res.body);
-            if (data['agent_ready'] == true && mounted) {
-              _statusTimers[txnKey]?.cancel();
-              setState(() => _deliveryStates[txnKey] = DeliveryButtonState.talk);
-              _initWebRTC(txnKey, dropTxnId, 'buyer', category: category);
-            }
+    _statusTimers[txnKey] = Timer.periodic(const Duration(seconds: 5), (
+      _,
+    ) async {
+      try {
+        final res = await http.get(
+          Uri.parse(
+            '${AppConfig.baseUrl}/api/delivery/physical/status/$dropTxnId',
+          ),
+        );
+        if (res.statusCode == 200) {
+          final data = jsonDecode(res.body);
+          if (data['agent_ready'] == true && mounted) {
+            _statusTimers[txnKey]?.cancel();
+            setState(() => _deliveryStates[txnKey] = DeliveryButtonState.talk);
+            _initWebRTC(txnKey, dropTxnId, 'buyer', category: category);
           }
-        } catch (e) {
-          debugPrint('❌ Status poll error: $e');
         }
-      },
-    );
+      } catch (e) {
+        debugPrint('❌ Status poll error: $e');
+      }
+    });
   }
 
   // ── Agent: mark ready ───────────────────────────────────────────────────────
 
   Future<void> _agentMarkReady(Tx txn) async {
     final dropTxnId = txn.transactionId ?? '';
-    final category  = txn.category ?? '';
+    final category = txn.category ?? '';
     try {
       final res = await http.post(
-        Uri.parse('${AppConfig.baseUrl}/api/delivery/physical/ready/$dropTxnId'),
+        Uri.parse(
+          '${AppConfig.baseUrl}/api/delivery/physical/ready/$dropTxnId',
+        ),
       );
       if (res.statusCode == 200 && mounted) {
         setState(() => _deliveryStates[dropTxnId] = DeliveryButtonState.talk);
@@ -5619,17 +6220,23 @@ bool _isNavigatingToDelivery = false;
 
   // ── WebRTC init ──────────────────────────────────────────────────────────────
 
-  void _initWebRTC(String stateKey, String dropTxnId, String role, {String category = ''}) {
+  void _initWebRTC(
+    String stateKey,
+    String dropTxnId,
+    String role, {
+    String category = '',
+  }) {
     final svc = DeliveryCallService(
       dropTxnId: dropTxnId,
       localRole: role,
       category: category,
     );
     svc.onClipReceived = () {
-      if (mounted) setState(() {
-        _deliveryStates[stateKey] = DeliveryButtonState.hasMessage;
-        _lastClips[stateKey]      = svc.lastReceivedClip;
-      });
+      if (mounted)
+        setState(() {
+          _deliveryStates[stateKey] = DeliveryButtonState.hasMessage;
+          _lastClips[stateKey] = svc.lastReceivedClip;
+        });
     };
     _callServices[stateKey]?.dispose();
     _callServices[stateKey] = svc;
@@ -5641,13 +6248,17 @@ bool _isNavigatingToDelivery = false;
   Future<void> _playClip(DeliveryClip clip, String stateKey) async {
     final dir = await getTemporaryDirectory();
     if (clip.type == ClipType.audio) {
-      final file = File('${dir.path}/recv_${DateTime.now().millisecondsSinceEpoch}.m4a');
+      final file = File(
+        '${dir.path}/recv_${DateTime.now().millisecondsSinceEpoch}.m4a',
+      );
       await file.writeAsBytes(clip.bytes);
       await _clipPlayer.stop();
       await _clipPlayer.play(DeviceFileSource(file.path));
     } else {
       // Video — play inline on the primary orange screen
-      final file = File('${dir.path}/recv_${DateTime.now().millisecondsSinceEpoch}.mp4');
+      final file = File(
+        '${dir.path}/recv_${DateTime.now().millisecondsSinceEpoch}.mp4',
+      );
       await file.writeAsBytes(clip.bytes);
       await _videoController?.dispose();
       final ctrl = VideoPlayerController.file(file);
@@ -5656,14 +6267,12 @@ bool _isNavigatingToDelivery = false;
       if (mounted) {
         setState(() {
           _videoController = ctrl;
-          _activeVideoKey  = stateKey;
+          _activeVideoKey = stateKey;
         });
         ctrl.play();
       }
     }
   }
-
-
 
   /// PiP window: same framing as the in-app 160px card (cover), with the
   /// white playback chrome that only belongs here — not on the in-app card
@@ -5693,55 +6302,68 @@ bool _isNavigatingToDelivery = false;
           }
         },
         child: Stack(
-        fit: StackFit.expand,
-        children: [
-          FittedBox(
-            fit: BoxFit.cover,
-            clipBehavior: Clip.hardEdge,
-            child: SizedBox(
-              width: c.value.size.width == 0 ? 16 : c.value.size.width,
-              height: c.value.size.height == 0 ? 9 : c.value.size.height,
-              child: MpvVideo(c),
+          fit: StackFit.expand,
+          children: [
+            FittedBox(
+              fit: BoxFit.cover,
+              clipBehavior: Clip.hardEdge,
+              child: SizedBox(
+                width: c.value.size.width == 0 ? 16 : c.value.size.width,
+                height: c.value.size.height == 0 ? 9 : c.value.size.height,
+                child: MpvVideo(c),
+              ),
             ),
-          ),
-          if (_pipChromeVisible)
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 8,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                _HoldSeek(
-                  forward: false,
-                  onSeek: (d) => _localTransport('seek_by', positionMs: d),
-                  child: IconButton(
-                    icon: const Icon(Icons.replay_10, color: Colors.white, size: 36),
-                    onPressed: () => _localTransport('seek_by', positionMs: -10000),
-                  ),
+            if (_pipChromeVisible)
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 8,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    _HoldSeek(
+                      forward: false,
+                      onSeek: (d) => _localTransport('seek_by', positionMs: d),
+                      child: IconButton(
+                        icon: const Icon(
+                          Icons.replay_10,
+                          color: Colors.white,
+                          size: 36,
+                        ),
+                        onPressed: () =>
+                            _localTransport('seek_by', positionMs: -10000),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    IconButton(
+                      icon: Icon(
+                        playing
+                            ? Icons.pause_circle_filled
+                            : Icons.play_circle_filled,
+                        color: Colors.white,
+                        size: 48,
+                      ),
+                      onPressed: () =>
+                          _localTransport(playing ? 'pause' : 'play'),
+                    ),
+                    const SizedBox(width: 12),
+                    _HoldSeek(
+                      forward: true,
+                      onSeek: (d) => _localTransport('seek_by', positionMs: d),
+                      child: IconButton(
+                        icon: const Icon(
+                          Icons.forward_10,
+                          color: Colors.white,
+                          size: 36,
+                        ),
+                        onPressed: () =>
+                            _localTransport('seek_by', positionMs: 10000),
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(width: 12),
-                IconButton(
-                  icon: Icon(
-                    playing ? Icons.pause_circle_filled : Icons.play_circle_filled,
-                    color: Colors.white,
-                    size: 48,
-                  ),
-                  onPressed: () => _localTransport(playing ? 'pause' : 'play'),
-                ),
-                const SizedBox(width: 12),
-                _HoldSeek(
-                  forward: true,
-                  onSeek: (d) => _localTransport('seek_by', positionMs: d),
-                  child: IconButton(
-                    icon: const Icon(Icons.forward_10, color: Colors.white, size: 36),
-                    onPressed: () => _localTransport('seek_by', positionMs: 10000),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
+              ),
+          ],
         ),
       ),
     );
@@ -5792,7 +6414,8 @@ bool _isNavigatingToDelivery = false;
 
   Widget _buildInlineVideoPlayer() {
     final ctrl = _videoController;
-    if (ctrl == null || !ctrl.value.isInitialized) return const SizedBox.shrink();
+    if (ctrl == null || !ctrl.value.isInitialized)
+      return const SizedBox.shrink();
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       decoration: BoxDecoration(
@@ -5810,30 +6433,49 @@ bool _isNavigatingToDelivery = false;
           ),
           // Replay / close controls
           Positioned(
-            top: 8, right: 8,
+            top: 8,
+            right: 8,
             child: Row(
               children: [
                 GestureDetector(
-                  onTap: () { ctrl.seekTo(Duration.zero); ctrl.play(); },
+                  onTap: () {
+                    ctrl.seekTo(Duration.zero);
+                    ctrl.play();
+                  },
                   child: Container(
                     padding: const EdgeInsets.all(6),
-                    decoration: BoxDecoration(color: _kAccent, shape: BoxShape.circle),
-                    child: const Icon(Icons.replay, color: Colors.white, size: 18),
+                    decoration: BoxDecoration(
+                      color: _kAccent,
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.replay,
+                      color: Colors.white,
+                      size: 18,
+                    ),
                   ),
                 ),
                 const SizedBox(width: 6),
                 GestureDetector(
                   onTap: () {
                     ctrl.pause();
-                    if (mounted) setState(() {
-                      _videoController = null;
-                      _activeVideoKey  = null;
-                    });
+                    if (mounted)
+                      setState(() {
+                        _videoController = null;
+                        _activeVideoKey = null;
+                      });
                   },
                   child: Container(
                     padding: const EdgeInsets.all(6),
-                    decoration: const BoxDecoration(color: Colors.black54, shape: BoxShape.circle),
-                    child: const Icon(Icons.close, color: Colors.white, size: 18),
+                    decoration: const BoxDecoration(
+                      color: Colors.black54,
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.close,
+                      color: Colors.white,
+                      size: 18,
+                    ),
                   ),
                 ),
               ],
@@ -5950,7 +6592,10 @@ bool _isNavigatingToDelivery = false;
         transactionId: transactionId,
         item: item,
         category: category,
-        createdAt: now.subtract(Duration(minutes: minutesAgo)).toUtc().toIso8601String(),
+        createdAt: now
+            .subtract(Duration(minutes: minutesAgo))
+            .toUtc()
+            .toIso8601String(),
       );
     }
 
@@ -5958,8 +6603,20 @@ bool _isNavigatingToDelivery = false;
       mk(type: 'purchase_token', amount: 500, item: 'Token top-up'),
       mk(type: 'credit', amount: 50, item: 'Referral bonus'),
       mk(type: 'drop', amount: 20, item: 'delivery_completion_1', fee: 2),
-      mk(type: 'item_purchase', amount: 120, item: 'Wireless Charger', category: 'pr.physical_plus', fee: 6),
-      mk(type: 'item_purchase', amount: 80, item: 'Custom Phone Case', category: 'pu.callback', fee: 4),
+      mk(
+        type: 'item_purchase',
+        amount: 120,
+        item: 'Wireless Charger',
+        category: 'pr.physical_plus',
+        fee: 6,
+      ),
+      mk(
+        type: 'item_purchase',
+        amount: 80,
+        item: 'Custom Phone Case',
+        category: 'pu.callback',
+        fee: 4,
+      ),
       // Setup — row 0 of the Streaming set: pairing gate, not a download
       // lifecycle state. amount 0: it's a precondition, not a purchase.
       mk(
@@ -6014,8 +6671,9 @@ bool _isNavigatingToDelivery = false;
       final status = data['status'] as String?;
       final paired = status == 'ready' || status == 'permitted';
       final clientIp = data['client_ip'] as String?;
-      final handshakeHost =
-          (clientIp != null && clientIp.isNotEmpty) ? clientIp : null;
+      final handshakeHost = (clientIp != null && clientIp.isNotEmpty)
+          ? clientIp
+          : null;
 
       if (paired && handshakeHost != null) {
         // Real handshake: an explicit re-link, so it clears any untangle and
@@ -6046,7 +6704,8 @@ bool _isNavigatingToDelivery = false;
       // kiosk -- which many routers never deliver. So "Play on display" fell
       // back to plain Play right after installing on the TV. Ask the last
       // client directly first: it's usually the kiosk that just installed.
-      final kioskHost = TvRemoteService.instance.wowzeeHost ?? await _probeKiosks();
+      final kioskHost =
+          TvRemoteService.instance.wowzeeHost ?? await _probeKiosks();
       if (kioskHost != null) {
         DisplayStreamingService.instance.selectDisplay(kioskHost);
         if (mounted) {
@@ -6078,7 +6737,9 @@ bool _isNavigatingToDelivery = false;
     // obviously wouldn't be).
     String shareUrl = 'http://<this-device-ip>:8440/share';
     try {
-      final interfaces = await NetworkInterface.list(type: InternetAddressType.IPv4);
+      final interfaces = await NetworkInterface.list(
+        type: InternetAddressType.IPv4,
+      );
       for (final iface in interfaces) {
         for (final addr in iface.addresses) {
           if (!addr.isLoopback) {
@@ -6118,7 +6779,7 @@ bool _isNavigatingToDelivery = false;
                 _shareSessionSeen
                     ? 'It can now act as the testing display for streaming.'
                     : 'Streaming works without pairing. Pair the remote only if you '
-                        'need to bring the kiosk forward on the TV.',
+                          'need to bring the kiosk forward on the TV.',
               ),
             ] else ...[
               const Text('1. Turn on this device\'s hotspot'),
@@ -6127,7 +6788,10 @@ bool _isNavigatingToDelivery = false;
               const SizedBox(height: 8),
               SelectableText(
                 shareUrl,
-                style: const TextStyle(fontWeight: FontWeight.w600, color: Color(0xFFEC5D10)),
+                style: const TextStyle(
+                  fontWeight: FontWeight.w600,
+                  color: Color(0xFFEC5D10),
+                ),
               ),
               const SizedBox(height: 8),
               const Text('4. Follow the share flow to install the app'),
@@ -6148,12 +6812,16 @@ bool _isNavigatingToDelivery = false;
       final data = await rootBundle.load('assets/audio/click.mp3');
       final tempDir = await getTemporaryDirectory();
       final file = File('${tempDir.path}/garage_mode_sample.mp3');
-      await file.writeAsBytes(data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes));
+      await file.writeAsBytes(
+        data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
+      );
       final result = await OpenFile.open(file.path);
       debugPrint('[garage mode] OpenFile result: ${result.message}');
       if (result.type != ResultType.done && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not open placeholder file: ${result.message}')),
+          SnackBar(
+            content: Text('Could not open placeholder file: ${result.message}'),
+          ),
         );
       }
     } catch (e) {
@@ -6181,7 +6849,8 @@ bool _isNavigatingToDelivery = false;
           if (addr.isLoopback) continue;
           final ip = addr.address;
           // SoftAP / hotspot interfaces first when present.
-          final hotspot = name.contains('ap') ||
+          final hotspot =
+              name.contains('ap') ||
               name.contains('swlan') ||
               name.contains('softap') ||
               name.contains('wlan1');
@@ -6269,9 +6938,14 @@ bool _isNavigatingToDelivery = false;
           if (res.statusCode != 200) continue;
           final data = jsonDecode(res.body);
           if (data is! Map) continue;
-          final isKiosk = data['bot_mode'] == 'BOT_DISPLAY_MODE' || data['role'] == 'DISPLAY BOT';
+          final isKiosk =
+              data['bot_mode'] == 'BOT_DISPLAY_MODE' ||
+              data['role'] == 'DISPLAY BOT';
           if (!isKiosk) continue;
-          TvRemoteService.instance.ingestWowzeePeer(host: host, name: 'Wowzee Display');
+          TvRemoteService.instance.ingestWowzeePeer(
+            host: host,
+            name: 'Wowzee Display',
+          );
           _rememberDisplayHost(host);
           debugPrint('[page3] kiosk confirmed over HTTP at $host');
           return host;
@@ -6298,7 +6972,8 @@ bool _isNavigatingToDelivery = false;
     // was never adopted and streaming kept posting to the stale host. The
     // browser share-session handshake still outranks an advert, since a real
     // handshake is stronger evidence than a passive announcement.
-    final handshakeOwnsTarget = _displayPaired && _displayClientIp != null && _shareSessionSeen;
+    final handshakeOwnsTarget =
+        _displayPaired && _displayClientIp != null && _shareSessionSeen;
     if (handshakeOwnsTarget) {
       DisplayStreamingService.instance.selectDisplay(_displayClientIp!);
       return;
@@ -6364,7 +7039,12 @@ bool _isNavigatingToDelivery = false;
         _playbackPoll?.cancel();
         await streaming.closeSession();
         TvStage.instance.unlockPad();
-        if (mounted) setState(() { _playingTxnId = null; _playbackStatus = null; _displayActiveTxnId = null; });
+        if (mounted)
+          setState(() {
+            _playingTxnId = null;
+            _playbackStatus = null;
+            _displayActiveTxnId = null;
+          });
         return;
       }
       // Held seek fires every 300ms. Awaiting a status poll after each one
@@ -6373,8 +7053,10 @@ bool _isNavigatingToDelivery = false;
       // lurches. The 1s _playbackPoll already refreshes the row; seek is
       // fire-and-forget. Pause/play show optimistically via _holdPlayIntent,
       // so they don't need to block on a poll either.
-      if (action == 'seek' || action == 'seek_by' ||
-          action == 'play' || action == 'pause') {
+      if (action == 'seek' ||
+          action == 'seek_by' ||
+          action == 'play' ||
+          action == 'pause') {
         return;
       }
       await _pollPlaybackOnce();
@@ -6420,8 +7102,9 @@ bool _isNavigatingToDelivery = false;
   Future<void> _streamToDisplay(Tx txn) async {
     void snack(String msg, {Color? bg}) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(msg), backgroundColor: bg));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(msg), backgroundColor: bg));
       }
     }
 
@@ -6431,21 +7114,23 @@ bool _isNavigatingToDelivery = false;
       if (!mounted) return;
       final messenger = ScaffoldMessenger.of(context);
       messenger.clearSnackBars();
-      messenger.showSnackBar(SnackBar(
-        content: Text(msg, maxLines: 3, overflow: TextOverflow.ellipsis),
-        backgroundColor: Colors.red.shade800,
-        duration: const Duration(seconds: 5),
-        behavior: SnackBarBehavior.floating,
-        action: SnackBarAction(
-          label: 'Play here',
-          textColor: Colors.white,
-          onPressed: () {
-            messenger.hideCurrentSnackBar();
-            _untangleDisplay(showSnack: false);
-            unawaited(_playDownload(d));
-          },
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(msg, maxLines: 3, overflow: TextOverflow.ellipsis),
+          backgroundColor: Colors.red.shade800,
+          duration: const Duration(seconds: 5),
+          behavior: SnackBarBehavior.floating,
+          action: SnackBarAction(
+            label: 'Play here',
+            textColor: Colors.white,
+            onPressed: () {
+              messenger.hideCurrentSnackBar();
+              _untangleDisplay(showSnack: false);
+              unawaited(_playDownload(d));
+            },
+          ),
         ),
-      ));
+      );
     }
 
     if (_displayClientIp == null) {
@@ -6484,8 +7169,9 @@ bool _isNavigatingToDelivery = false;
     // is limit:1, so it was handing back whichever row sorted first (the gift).
     // That is why the display "defaulted to the gifted media" while the title
     // read correctly. ?tx= disambiguates to the selected row's own filePath.
-    final txQuery =
-        transactionId != null ? '?tx=${Uri.encodeComponent(transactionId)}' : '';
+    final txQuery = transactionId != null
+        ? '?tx=${Uri.encodeComponent(transactionId)}'
+        : '';
     final streamUrl =
         'http://$lanIp:8440/api/v1/torrents/${download.torrentId}/download$txQuery';
     final mimeType = _inferMediaMimeType(download.filePath ?? '');
@@ -6505,11 +7191,13 @@ bool _isNavigatingToDelivery = false;
 
     if (mounted) {
       ScaffoldMessenger.of(context).clearSnackBars();
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text('Starting on display…'),
-        duration: const Duration(seconds: 2),
-        backgroundColor: const Color(0xFFEC5D10),
-      ));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Starting on display…'),
+          duration: const Duration(seconds: 2),
+          backgroundColor: const Color(0xFFEC5D10),
+        ),
+      );
       setState(() {
         _displayBuffering = true;
         _displayBufferPct = 0;
@@ -6633,12 +7321,16 @@ bool _isNavigatingToDelivery = false;
         }
       } else {
         snackFallback(
-            'The display rejected the stream: ${streaming.lastError}', download);
+          'The display rejected the stream: ${streaming.lastError}',
+          download,
+        );
       }
     } catch (e) {
       debugPrint('[_streamToDisplay] error: $e');
-      snackFallback('Could not reach the display. Tap “Play here” instead.',
-          download);
+      snackFallback(
+        'Could not reach the display. Tap “Play here” instead.',
+        download,
+      );
     }
   }
 
@@ -6673,23 +7365,19 @@ bool _isNavigatingToDelivery = false;
     return map[ext] ?? 'video/*';
   }
 
-
-
-
-
-
   // Bundled per-type transaction thumbnails (override the Material fallback
   // icon in _thumb). Gift -> silver coins, Load -> gold coin, and the seeded
   // Big Buck Bunny sample media title -> carrot. Returns null for everything
   // else, so real purchases keep their own cached image / the fallback icon.
   String? _txnThumbAsset(Tx txn) {
-    if (txn.transactionId == kTestMovieTxnId) return 'assets/images/tx_sample.png';
+    if (txn.transactionId == kTestMovieTxnId)
+      return 'assets/images/tx_sample.png';
     if (_isTacTxn(txn)) return 'assets/images/tx_load.png'; // gold coin
     switch (txn.type) {
-      case 'purchase_token':        // Load — self-load via M-Pesa mint flow
+      case 'purchase_token': // Load — self-load via M-Pesa mint flow
         return 'assets/images/tx_load.png';
       case 'gift':
-      case 'credit':                // Gift — admin-issued credit
+      case 'credit': // Gift — admin-issued credit
         return 'assets/images/tx_gift.png';
     }
     return null;
@@ -6774,8 +7462,12 @@ class _LocalFullscreenPlayerState extends State<_LocalFullscreenPlayer> {
                 ? FittedBox(
                     fit: BoxFit.contain,
                     child: SizedBox(
-                      width: ctrl.value.size.width == 0 ? 16 : ctrl.value.size.width,
-                      height: ctrl.value.size.height == 0 ? 9 : ctrl.value.size.height,
+                      width: ctrl.value.size.width == 0
+                          ? 16
+                          : ctrl.value.size.width,
+                      height: ctrl.value.size.height == 0
+                          ? 9
+                          : ctrl.value.size.height,
                       child: MpvVideo(ctrl),
                     ),
                   )
@@ -6792,13 +7484,19 @@ class _LocalFullscreenPlayerState extends State<_LocalFullscreenPlayer> {
                   forward: false,
                   onSeek: (d) => widget.onAction('seek_by', d),
                   child: IconButton(
-                    icon: const Icon(Icons.replay_10, color: Colors.white, size: 32),
+                    icon: const Icon(
+                      Icons.replay_10,
+                      color: Colors.white,
+                      size: 32,
+                    ),
                     onPressed: () => widget.onAction('seek_by', -10000),
                   ),
                 ),
                 IconButton(
                   icon: Icon(
-                    playing ? Icons.pause_circle_filled : Icons.play_circle_filled,
+                    playing
+                        ? Icons.pause_circle_filled
+                        : Icons.play_circle_filled,
                     color: Colors.white,
                     size: 48,
                   ),
@@ -6812,7 +7510,11 @@ class _LocalFullscreenPlayerState extends State<_LocalFullscreenPlayer> {
                   forward: true,
                   onSeek: (d) => widget.onAction('seek_by', d),
                   child: IconButton(
-                    icon: const Icon(Icons.forward_10, color: Colors.white, size: 32),
+                    icon: const Icon(
+                      Icons.forward_10,
+                      color: Colors.white,
+                      size: 32,
+                    ),
                     onPressed: () => widget.onAction('seek_by', 10000),
                   ),
                 ),
@@ -6823,7 +7525,11 @@ class _LocalFullscreenPlayerState extends State<_LocalFullscreenPlayer> {
             top: 12,
             right: 12,
             child: IconButton(
-              icon: const Icon(Icons.fullscreen_exit, color: Colors.white, size: 28),
+              icon: const Icon(
+                Icons.fullscreen_exit,
+                color: Colors.white,
+                size: 28,
+              ),
               onPressed: () => widget.onAction('fullscreen', null),
             ),
           ),
@@ -6928,11 +7634,11 @@ class _HeroCardState extends State<_HeroCard> with TickerProviderStateMixin {
   // LED dot-matrix treatment: near-black display glass, orange lit text
   // (current palette #EC5D10), dim-orange labels. Figures/values render in the
   // DotGothic16 dot-matrix face with an orange bloom (see _glow).
-  static const _bg = Color(0xFF080604);     // near-black glass
-  static const _ink = Color(0xFF4ADE80);    // block network green
-  static const _muted = Color(0xFF8A4A22);  // dim orange (labels)
-  static const _rule = Color(0x29EC5D10);   // orange @ ~16%
-  static const _chip = Color(0xFF17100A);   // dark disc; orange ring + icon
+  static const _bg = Color(0xFF080604); // near-black glass
+  static const _ink = Color(0xFF4ADE80); // block network green
+  static const _muted = Color(0xFF8A4A22); // dim orange (labels)
+  static const _rule = Color(0x29EC5D10); // orange @ ~16%
+  static const _chip = Color(0xFF17100A); // dark disc; orange ring + icon
   // Orange LED bloom for the lit digits/values.
   static const List<Shadow> _glow = [
     Shadow(color: Color(0xAAEC5D10), blurRadius: 10),
@@ -6988,7 +7694,8 @@ class _HeroCardState extends State<_HeroCard> with TickerProviderStateMixin {
     final nb = _statNum(widget.stats, 'Balance');
     if (ob != null && nb != null && nb > ob) return true;
     if (_statStr(old.stats, 'Wallet') != 'Inactive' &&
-        _statStr(widget.stats, 'Wallet') == 'Inactive') return true;
+        _statStr(widget.stats, 'Wallet') == 'Inactive')
+      return true;
     if (old.onChipTap == null && widget.onChipTap != null) return true;
     return false;
   }
@@ -7037,7 +7744,10 @@ class _HeroCardState extends State<_HeroCard> with TickerProviderStateMixin {
       transitionBuilder: (child, anim) => FadeTransition(
         opacity: anim,
         child: SlideTransition(
-          position: Tween<Offset>(begin: const Offset(0, 0.35), end: Offset.zero).animate(anim),
+          position: Tween<Offset>(
+            begin: const Offset(0, 0.35),
+            end: Offset.zero,
+          ).animate(anim),
           child: child,
         ),
       ),
@@ -7069,7 +7779,9 @@ class _HeroCardState extends State<_HeroCard> with TickerProviderStateMixin {
     // Long input (a pasted SMS) shows its tail, on one line, so the latest
     // keystrokes stay in view; the real field keeps the full text.
     final flat = widget.inputText.replaceAll(RegExp(r'\s+'), ' ');
-    final shown = flat.length > 22 ? '…${flat.substring(flat.length - 21)}' : flat;
+    final shown = flat.length > 22
+        ? '…${flat.substring(flat.length - 21)}'
+        : flat;
     return Column(
       mainAxisSize: MainAxisSize.min,
       mainAxisAlignment: MainAxisAlignment.center,
@@ -7155,7 +7867,9 @@ class _HeroCardState extends State<_HeroCard> with TickerProviderStateMixin {
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
                         color: s.dots![i]
-                            ? (i == 0 ? const Color(0xFF4ADE80) : const Color(0xFFEC5D10))
+                            ? (i == 0
+                                  ? const Color(0xFF4ADE80)
+                                  : const Color(0xFFFBBF24))
                             : (i == 0 ? const Color(0xFFCF222E) : Colors.grey),
                       ),
                     ),
@@ -7169,7 +7883,12 @@ class _HeroCardState extends State<_HeroCard> with TickerProviderStateMixin {
           textAlign: TextAlign.center,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: GoogleFonts.poppins(color: _muted, fontSize: 11, fontWeight: FontWeight.w400, height: 1.3),
+          style: GoogleFonts.poppins(
+            color: _muted,
+            fontSize: 11,
+            fontWeight: FontWeight.w400,
+            height: 1.3,
+          ),
         ),
       ],
     );
@@ -7187,7 +7906,11 @@ class _HeroCardState extends State<_HeroCard> with TickerProviderStateMixin {
             borderRadius: BorderRadius.circular(16),
             border: Border.all(color: const Color(0x3A4ADE80), width: 1),
             boxShadow: const [
-              BoxShadow(color: Color(0x304ADE80), blurRadius: 22, spreadRadius: -6),
+              BoxShadow(
+                color: Color(0x304ADE80),
+                blurRadius: 22,
+                spreadRadius: -6,
+              ),
             ],
           ),
           child: Padding(
@@ -7216,7 +7939,8 @@ class _HeroCardState extends State<_HeroCard> with TickerProviderStateMixin {
                               shadows: _glow,
                             ),
                           ),
-                          if (widget.unit != null && widget.unit!.isNotEmpty) ...[
+                          if (widget.unit != null &&
+                              widget.unit!.isNotEmpty) ...[
                             const SizedBox(width: 7),
                             Flexible(
                               child: Text(
@@ -7276,8 +8000,13 @@ class _HeroCardState extends State<_HeroCard> with TickerProviderStateMixin {
                         animation: _shake,
                         builder: (context, child) {
                           final t = _shake.value;
-                          final dx = _shake.isAnimating ? math.sin(t * math.pi * 6) * (1 - t) * 6 : 0.0;
-                          return Transform.translate(offset: Offset(dx, 0), child: child);
+                          final dx = _shake.isAnimating
+                              ? math.sin(t * math.pi * 6) * (1 - t) * 6
+                              : 0.0;
+                          return Transform.translate(
+                            offset: Offset(dx, 0),
+                            child: child,
+                          );
                         },
                         child: _middle(),
                       ),
@@ -7290,7 +8019,9 @@ class _HeroCardState extends State<_HeroCard> with TickerProviderStateMixin {
                             controller: widget.input,
                             focusNode: widget.focus,
                             keyboardType: widget.keyboard,
-                            maxLines: widget.keyboard == TextInputType.multiline ? 4 : 1,
+                            maxLines: widget.keyboard == TextInputType.multiline
+                                ? 4
+                                : 1,
                             onChanged: (_) => widget.onTyped?.call(),
                           ),
                         ),
@@ -7300,7 +8031,9 @@ class _HeroCardState extends State<_HeroCard> with TickerProviderStateMixin {
 
                 // ── rule / meter ─────────────────────────────────────
                 TweenAnimationBuilder<double>(
-                  tween: Tween<double>(end: (widget.meter ?? 0).clamp(0.0, 1.0).toDouble()),
+                  tween: Tween<double>(
+                    end: (widget.meter ?? 0).clamp(0.0, 1.0).toDouble(),
+                  ),
                   duration: const Duration(milliseconds: 420),
                   curve: Curves.easeOut,
                   builder: (context, v, _) => SizedBox(
@@ -7360,7 +8093,11 @@ class _HeroCardState extends State<_HeroCard> with TickerProviderStateMixin {
 /// Dashed hairline across the card; with [progress] set, a solid ink line
 /// from the left edge fills it -- the meter.
 class _HeroRulePainter extends CustomPainter {
-  const _HeroRulePainter({required this.progress, required this.dash, required this.fill});
+  const _HeroRulePainter({
+    required this.progress,
+    required this.dash,
+    required this.fill,
+  });
 
   final double? progress;
   final Color dash;
@@ -7375,7 +8112,11 @@ class _HeroRulePainter extends CustomPainter {
     const on = 5.0;
     const off = 4.0;
     for (var x = 0.0; x < size.width; x += on + off) {
-      canvas.drawLine(Offset(x, y), Offset(math.min(x + on, size.width), y), dashPaint);
+      canvas.drawLine(
+        Offset(x, y),
+        Offset(math.min(x + on, size.width), y),
+        dashPaint,
+      );
     }
     final p = progress;
     if (p != null && p > 0) {
@@ -7394,7 +8135,6 @@ class _HeroRulePainter extends CustomPainter {
   bool shouldRepaint(_HeroRulePainter old) =>
       old.progress != progress || old.dash != dash || old.fill != fill;
 }
-
 
 /// Tap = one 10s step (the child's own onPressed). Hold = keep seeking until
 /// released, faster the longer it is held: 10s steps, then 20s, then 30s,
@@ -7458,13 +8198,13 @@ class _HoldSeekState extends State<_HoldSeek> {
     // purely visual (IgnorePointer): tap = one discrete 10s step, hold =
     // accelerating seek. No double-fire, nothing to lose to the child.
     Widget wrap(Widget c) => GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () => widget.onSeek(widget.forward ? 10000 : -10000),
-          onLongPressStart: (_) => _start(),
-          onLongPressEnd: (_) => _stop(),
-          onLongPressCancel: _stop,
-          child: IgnorePointer(child: c),
-        );
+      behavior: HitTestBehavior.opaque,
+      onTap: () => widget.onSeek(widget.forward ? 10000 : -10000),
+      onLongPressStart: (_) => _start(),
+      onLongPressEnd: (_) => _stop(),
+      onLongPressCancel: _stop,
+      child: IgnorePointer(child: c),
+    );
     final child = widget.child;
     if (widget.expand && child is Expanded) {
       return Expanded(flex: child.flex, child: wrap(child.child));

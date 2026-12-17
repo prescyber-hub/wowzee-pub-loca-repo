@@ -115,7 +115,7 @@ class AppUpdateService extends ChangeNotifier {
       _ensureChannel();
       final own = int.tryParse((await PackageInfo.fromPlatform()).buildNumber) ?? 0;
 
-      final url = '${AppConfig.e2Url(_manifestKey)}?t=${DateTime.now().millisecondsSinceEpoch}';
+      final url = '${AppConfig.normalizeImageUrl(_manifestKey)}?t=${DateTime.now().millisecondsSinceEpoch}';
       final res = await http.get(Uri.parse(url)).timeout(const Duration(seconds: 10));
       if (res.statusCode != 200) return;
       final data = jsonDecode(res.body);
@@ -229,7 +229,7 @@ class AppUpdateService extends ChangeNotifier {
     for (var attempt = 1; attempt <= 3; attempt++) {
       final client = http.Client();
       try {
-        final req = http.Request('GET', Uri.parse(AppConfig.e2Url(key)));
+        final req = http.Request('GET', Uri.parse('${AppConfig.baseUrl}/uploads/$key'));
         final res = await client.send(req).timeout(const Duration(seconds: 30));
         if (res.statusCode != 200) throw HttpException('HTTP ${res.statusCode} for $key');
         final buf = BytesBuilder(copy: false);

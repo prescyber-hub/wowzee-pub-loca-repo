@@ -145,7 +145,7 @@
              system broadcast; the receiver itself no-ops on anything that is
              not a television. -->
         <receiver
-            android:name="com.loca_v6.tvremote.KioskBootReceiver"
+            android:name="com.wowzee.loca.tvremote.KioskBootReceiver"
             android:enabled="true"
             android:exported="true"
             android:permission="android.permission.RECEIVE_BOOT_COMPLETED">
@@ -172,7 +172,7 @@
              then performs Home/Back/Recents on the phone remote's behalf. We
              never read screen content. -->
         <service
-            android:name="com.loca_v6.tvremote.WowzeeAccessibilityService"
+            android:name="com.wowzee.loca.tvremote.WowzeeAccessibilityService"
             android:exported="false"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
             <intent-filter>

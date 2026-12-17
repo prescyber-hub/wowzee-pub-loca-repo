@@ -7,7 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:sqflite/sqflite.dart';
 
 import '../config/app_config.dart';
-import 'e2_availability_service.dart';
+import 'poster_cache.dart';
 import '../store.dart' show DatabaseProvider;
 import 'connection_service.dart';
 
@@ -96,6 +96,9 @@ class ItemsCacheService extends ChangeNotifier {
   /// Set once every watched category has been cached successfully.
   bool _prewarmed = false;
   bool get isPrewarmed => _prewarmed;
+
+  int _resetGeneration = 0;
+  int get resetGeneration => _resetGeneration;
 
   Timer? _livePoll;
 
@@ -481,29 +484,11 @@ class ItemsCacheService extends ChangeNotifier {
   }
 
   Future<bool> _fetchAndStore(String category) async {
+    final generation = _resetGeneration;
     final items = <Map<String, dynamic>>[];
 
-    // B4: prefer e2 category catalog when availability layer is on.
-    if (AppConfig.e2AvailabilityEnabled) {
-      try {
-        final batch =
-            await E2AvailabilityService.instance.fetchCategoryItems(category);
-        if (batch.isNotEmpty) {
-          items.addAll(batch);
-          debugPrint(
-            '[itemsCache] e2 loaded ${items.length} items for $category',
-          );
-        } else {
-          debugPrint(
-            '[itemsCache] e2 returned 0 for $category — HTTP fallback',
-          );
-        }
-      } catch (e) {
-        debugPrint('[itemsCache] e2 catalog failed for $category: $e — HTTP fallback');
-      }
-    }
-
-    // Live chainz beats a stale e2 snapshot. Admin edits (price, episodes)
+    // Chainz3 REST is the catalogue source of truth.
+    // Chainz3 REST is authoritative. Admin edits (price, episodes)
     // land in chainz immediately; e2 is a published copy and lags.
     final live = await _fetchLiveItems(category);
     if (live.isNotEmpty) {
@@ -514,9 +499,15 @@ class ItemsCacheService extends ChangeNotifier {
       debugPrint('[itemsCache] live chainz merged ${live.length} for $category');
     }
 
+    // Always try chainz HTTP when e2 produced nothing (403 / empty / error).
     if (items.isEmpty) {
       try {
         items.addAll(await _fetchHttpItems(AppConfig.baseUrl, category));
+        if (items.isNotEmpty) {
+          debugPrint(
+            '[itemsCache] chainz HTTP loaded ${items.length} for $category',
+          );
+        }
       } catch (e) {
         debugPrint('[itemsCache] chainz HTTP fallback failed: $e');
       }
@@ -524,7 +515,8 @@ class ItemsCacheService extends ChangeNotifier {
     if (items.isEmpty) {
       throw Exception('No items for $category (e2 empty and chainz HTTP empty)');
     }
-    // Presign Storj image fields so CachedNetworkImage / Image.network work
+    if (generation != _resetGeneration) return false;
+    // Normalize chainz3 image fields for CachedNetworkImage / Image.network.
     // without public bucket policy. Safe for TMDB/http URLs (left unchanged).
     for (final item in items) {
       for (final field in ['image_url', 'image', 'poster', 'cover', 'thumbnail']) {
@@ -586,7 +578,30 @@ class ItemsCacheService extends ChangeNotifier {
     });
 
     debugPrint('[itemsCache] $category: ${items.length} item(s) stored, changed=$changed');
+    // Pull posters onto disk so offline listing/detail still show art.
+    unawaited(_prefetchPosters(items));
     return changed;
+  }
+
+  Future<void> _prefetchPosters(List<Map<String, dynamic>> items) async {
+    var n = 0;
+    for (final item in items) {
+      final raw = item['image_url'] ?? item['image'] ?? item['poster'];
+      if (raw is! String || raw.isEmpty) continue;
+      final url = AppConfig.normalizeImageUrl(raw) ?? raw;
+      if (!url.startsWith('http')) continue;
+      try {
+        await PosterCache.instance.downloadFile(url);
+        n++;
+      } catch (e) {
+        PosterCache.noteFailure(url, e);
+      }
+      // Cap burst so a large catalogue does not stall UI isolate forever.
+      if (n >= 80) break;
+    }
+    if (n > 0) {
+      debugPrint('[itemsCache] prefetched $n poster(s) to disk');
+    }
   }
 
   /// (items, fetchedAt) in stored order (position = recency rank at last fetch).
@@ -630,6 +645,7 @@ class ItemsCacheService extends ChangeNotifier {
 
   /// Clears the cache — every category, or just one. Returns rows deleted.
   Future<int> clear([String? category]) async {
+    _resetGeneration++;
     final db = await DatabaseProvider().database;
     final deleted = category == null
         ? await db.delete(_table)
@@ -638,6 +654,7 @@ class ItemsCacheService extends ChangeNotifier {
     if (category == null) {
       _staleCategories.clear();
       _prewarmed = false;
+      _recentlyUpdated.clear();
     } else {
       _staleCategories.remove(category);
     }

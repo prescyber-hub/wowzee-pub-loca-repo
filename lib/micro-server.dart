@@ -25,7 +25,6 @@ import 'utils/device_role.dart';
 import 'services/poster_cache.dart';
 import 'services/stream_diag.dart';
 import 'services/auth_service.dart';
-import 'services/e2_availability_service.dart';
 import 'services/display_command_bus.dart';
 import 'services/display_streaming_service.dart';
 import 'services/items_cache_service.dart';
@@ -2256,6 +2255,8 @@ Future<void> _identityReset(HttpRequest request) async {
   }
   try {
     final oldId = AuthService.instance.currentUserId;
+    final listingsDeleted = await ItemsCacheService.instance.clear();
+    await PosterCache.clear();
     final newId = await AuthService.instance.resetIdentity(mintNew: true);
     debugPrint('🪪 identity reset old=$oldId new=$newId');
     request.response
@@ -2265,7 +2266,9 @@ Future<void> _identityReset(HttpRequest request) async {
         'ok': true,
         'old_device_id': oldId,
         'device_id': newId,
-        'message': 'Identity reset — restart the app to re-register on chainz2',
+        'listings_deleted': listingsDeleted,
+        'posters_cleared': true,
+        'message': 'Local identity and listing caches reset. Shared server listings were not deleted; restart the app to re-register.',
       }));
   } catch (e) {
     debugPrint('❌ identity reset: $e');
@@ -4337,7 +4340,6 @@ Future<void> _diagDump(HttpRequest request) async {
       'uuid': AuthService.instance.currentUserId,
       'auth_ok': AuthService.instance.hasLiveSession,
       'auth_error': AuthService.instance.lastAuthError,
-      'last_write_error': E2AvailabilityService.lastWriteError,
     };
   } catch (e) {
     body['auth'] = {'probe_failed': e.toString()};

@@ -166,7 +166,7 @@ TV_PORTS = {
 # and our app 404s, DIAL itself is healthy and simply has no registration for
 # a sideloaded app - which is the normal, unfixable-by-retry case.
 DIAL_CONTROL_APPS = ("YouTube", "Netflix")
-DIAL_WOWZEE_NAMES = ("Wowzee", "loca_v6", "com.example.loca_v6")
+DIAL_WOWZEE_NAMES = ("Wowzee", "loca_v6", "com.wowzee.loca")
 
 
 def dial_base(host: str, timeout: float = 3.0) -> tuple[str | None, str]:
@@ -309,7 +309,7 @@ def probe_launch_path(kiosk: str) -> dict:
     out["adb_available"] = bool(adb_up)
     if adb_up:
         out["adb_hint"] = (f"adb connect {kiosk}:5555 && adb -s {kiosk}:5555 shell am start "
-                           "-n com.example.loca_v6/.MainActivity")
+                           "-n com.wowzee.loca/.MainActivity")
     print(f"\n  → {out['verdict']}: {out['detail']}")
     if adb_up:
         print(f"    ADB is open: {out['adb_hint']}")

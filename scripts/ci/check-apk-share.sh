@@ -239,7 +239,7 @@ fi
 #     migration rather than two.
 APP_GRADLE="$ROOT/android/app/build.gradle.kts"
 if [ -f "$APP_GRADLE" ] && grep -qE 'applicationId\s*=\s*"com\.example\.' "$APP_GRADLE"; then
-  peg "applicationId is still com.example.loca_v6 -- rename with the key rotation, not after it (both break in-place updates; doing them together costs one migration)"
+  peg "applicationId is still com.wowzee.loca -- rename with the key rotation, not after it (both break in-place updates; doing them together costs one migration)"
 fi
 
 # P3. The literals are out of the workflow, but removing text revokes nothing.

@@ -2,14 +2,14 @@ import 'dart:async';
 import 'package:http/http.dart' as http;
 import 'package:flutter/foundation.dart';
 import '../config/app_config.dart';
-import 'e2_availability_service.dart';
 
 enum ConnectionStatus { connected, disconnected, checking }
 
 /// Availability signal for landing green dot + wallet Active labels.
 ///
-/// When [AppConfig.e2AvailabilityEnabled], **connected** means the e2 public
-/// catalog is reachable (architecture path). chainz2 HTTP is optional fallback.
+/// When chainz REST is reachable, **connected** means the chainz base
+/// (health root `/`) responds. Purely chainz3 REST — no IDrive e2,
+/// Supabase, or Storj references remain.
 class ConnectionService extends ChangeNotifier {
   static final ConnectionService _instance = ConnectionService._internal();
   factory ConnectionService() => _instance;
@@ -30,10 +30,10 @@ class ConnectionService extends ChangeNotifier {
   void startMonitoring() {
     debugPrint(
       '🔌 Starting availability monitoring '
-      '(e2=${AppConfig.e2AvailabilityEnabled}, base=${AppConfig.baseUrl})...',
+      '(catalog=chainz, base=${AppConfig.baseUrl})...',
     );
     _checkConnection();
-    _connectionTimer = Timer.periodic(const Duration(seconds: 15), (_) {
+    _connectionTimer = Timer.periodic(const Duration(seconds: 20), (_) {
       _checkConnection();
     });
   }
@@ -46,48 +46,38 @@ class ConnectionService extends ChangeNotifier {
   Future<void> _checkConnection() async {
     try {
       await AppConfig.init();
-
-      if (AppConfig.e2AvailabilityEnabled) {
-        // Architecture: status reflects e2 only — no APK → chainz2 probe.
-        final ok = await E2AvailabilityService.instance.probeReachable();
-        if (ok) {
-          _updateStatus(ConnectionStatus.connected);
-          _lastSuccessfulConnection = DateTime.now();
-          _retryCount = 0;
-          _serverInfo = 'Availability store (e2)';
-          debugPrint('✅ e2 catalog reachable');
-          return;
-        }
-        _handleConnectionFailure('e2 unreachable');
-        return;
-      }
-
       final response = await http
-          .get(
-            Uri.parse('${AppConfig.baseUrl}/connection-status'),
-            headers: {
-              ...AppConfig.defaultHeaders,
-              'User-Agent': 'LocaV6-Mobile-App-${AppConfig.MODE}',
-            },
-          )
-          .timeout(const Duration(seconds: 8));
-
-      if (response.statusCode == 200) {
+          .get(Uri.parse('${AppConfig.baseUrl}/'), headers: AppConfig.defaultHeaders)
+          .timeout(const Duration(seconds: 5));
+      if (response.statusCode > 0 && response.statusCode < 600) {
         _updateStatus(ConnectionStatus.connected);
         _lastSuccessfulConnection = DateTime.now();
         _retryCount = 0;
-        _serverInfo = AppConfig.isTunnelMode ? 'Tunnel Server' : 'Server Online';
+        _serverInfo = 'chainz ${AppConfig.baseUrl}';
         return;
       }
       _handleConnectionFailure('HTTP ${response.statusCode}');
     } catch (e) {
-      debugPrint('❌ Availability check failed: $e');
-      _handleConnectionFailure(e.toString());
+      _handleConnectionFailure('chainz: $e');
     }
   }
 
   void _handleConnectionFailure(String error) {
+    debugPrint('🔌 probe fail ($error) retry=$_retryCount');
     _retryCount++;
+    // Keep "connected" briefly if we spoke to chainz recently — avoids the
+    // offline purchase banner during a transient Flask stall.
+    final recent = _lastSuccessfulConnection != null &&
+        DateTime.now().difference(_lastSuccessfulConnection!) <
+            const Duration(seconds: 45);
+    if (recent && _status == ConnectionStatus.connected) {
+      if (_retryCount <= maxRetries) {
+        Timer(Duration(seconds: _retryCount * 2), () => _checkConnection());
+      } else {
+        _retryCount = 0;
+      }
+      return;
+    }
     if (_retryCount <= maxRetries) {
       Timer(Duration(seconds: _retryCount * 2), () => _checkConnection());
     } else {

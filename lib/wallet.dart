@@ -13,7 +13,6 @@ import 'store.dart';
 import 'services/device_identity_service.dart';
 import 'services/device_registration_service.dart';
 import 'services/auth_service.dart';
-import 'services/e2_availability_service.dart';
 import 'services/chain_client.dart';
 import 'services/handshake_logger.dart';
 import 'services/platform_channels.dart';
@@ -36,25 +35,27 @@ class WalletTransaction {
   });
 
   Map<String, dynamic> toJson() => {
-        "id": id,
-        "type": type,
-        "amount": amount,
-        "status": status,
-        "timestamp": timestamp.toIso8601String(),
-      };
+    "id": id,
+    "type": type,
+    "amount": amount,
+    "status": status,
+    "timestamp": timestamp.toIso8601String(),
+  };
 
   static WalletTransaction fromJson(Map<String, dynamic> json) {
     return WalletTransaction(
       id: json["id"].toString(),
       type: json["type"] ?? "unknown",
-      amount: (json["amount"] ??
-              json["amount_paid"] ??
-              json["tokens_received"] ??
-              json["token_cost"] ??
-              0)
-          .toDouble(),
+      amount:
+          (json["amount"] ??
+                  json["amount_paid"] ??
+                  json["tokens_received"] ??
+                  json["token_cost"] ??
+                  0)
+              .toDouble(),
       status: json["status"] ?? "done",
-      timestamp: DateTime.tryParse(
+      timestamp:
+          DateTime.tryParse(
             json["timestamp"] ??
                 json["created_at"] ??
                 DateTime.now().toIso8601String(),
@@ -85,7 +86,10 @@ class Wallet extends ChangeNotifier {
 
   String _uiSignature() {
     final tx = _transactions
-        .map((t) => '${t.transactionId}|${t.type}|${t.amount}|${t.item}|${t.category}')
+        .map(
+          (t) =>
+              '${t.transactionId}|${t.type}|${t.amount}|${t.item}|${t.category}',
+        )
         .join(';');
     return '${_balance.toStringAsFixed(2)}|$_isOffline|$_accountTweaked|$tx';
   }
@@ -107,7 +111,13 @@ class Wallet extends ChangeNotifier {
       final backendTxnId = adjustResult?['transaction_id'];
       debugPrint('💾 Synced debit to Chainz: -$amount, txn_id: $backendTxnId');
       // Log transaction locally using backend txn_id
-      await addTransaction(type: 'debit', amount: amount, item: itemTitle, transactionId: backendTxnId ?? 'debit_${DateTime.now().millisecondsSinceEpoch}');
+      await addTransaction(
+        type: 'debit',
+        amount: amount,
+        item: itemTitle,
+        transactionId:
+            backendTxnId ?? 'debit_${DateTime.now().millisecondsSinceEpoch}',
+      );
       // Refresh to pull updated balance
       await refreshWallet();
       notifyListeners();
@@ -116,7 +126,29 @@ class Wallet extends ChangeNotifier {
     }
   }
 
-  Future<void> credit(double amount, String itemTitle, {String? transactionId}) async {
+  /// Push a server-side token total into the UI immediately (TAC/SMS redeem).
+  Future<void> applyRemoteBalance(double tokens) async {
+    _balance = tokens;
+    _isOffline = false;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setDouble('balance', _balance);
+      if (_deviceId != null) {
+        final d = await getDeviceByDeviceId(_deviceId!);
+        if (d != null && d.tokens != _balance.toInt()) {
+          await updateDeviceTokens(_deviceId!, _balance.toInt() - d.tokens);
+        }
+      }
+    } catch (_) {}
+    notifyListeners();
+    debugPrint('💰 applyRemoteBalance -> $_balance');
+  }
+
+  Future<void> credit(
+    double amount,
+    String itemTitle, {
+    String? transactionId,
+  }) async {
     if (_deviceId == null) {
       await init();
       if (_deviceId == null) return;
@@ -125,9 +157,16 @@ class Wallet extends ChangeNotifier {
       // Sync to backend first and get txn_id
       final adjustResult = await adjustTokens(amount.toInt());
       final backendTxnId = adjustResult?['transaction_id'] ?? transactionId;
-      debugPrint('💾 Synced credit to Chainz: +$amount, txn_id: $backendTxnId');
+      debugPrint(
+        '💾 [tweaker-credit] Synced credit to Chainz: +$amount, txn_id: $backendTxnId',
+      );
       // Log transaction locally using backend txn_id
-      await addTransaction(type: 'credit', amount: amount, item: itemTitle, transactionId: backendTxnId);
+      await addTransaction(
+        type: 'credit',
+        amount: amount,
+        item: itemTitle,
+        transactionId: backendTxnId,
+      );
       // Refresh to pull updated balance
       await refreshWallet();
       notifyListeners();
@@ -143,7 +182,9 @@ class Wallet extends ChangeNotifier {
     String? transactionId, // Allow passing a transaction ID
     String? category,
   }) async {
-    debugPrint('Debug: addTransaction entry: type=$type, amount=$amount, item=$item, txnId=$transactionId, category=$category');
+    debugPrint(
+      'Debug: addTransaction entry: type=$type, amount=$amount, item=$item, txnId=$transactionId, category=$category',
+    );
     // Retrieve the last transaction ID if not provided
     if (transactionId == null || transactionId.isEmpty) {
       transactionId = 'txn_${DateTime.now().millisecondsSinceEpoch}';
@@ -155,7 +196,9 @@ class Wallet extends ChangeNotifier {
     int clientDeviceId = 1; // Default fallback
     if (_deviceId != null) {
       var device = await getDeviceByDeviceId(_deviceId!);
-      debugPrint('Debug: getDeviceByDeviceId for $_deviceId returned: ${device?.toMap() ?? "null"}');
+      debugPrint(
+        'Debug: getDeviceByDeviceId for $_deviceId returned: ${device?.toMap() ?? "null"}',
+      );
       if (device == null) {
         // Insert new device if not found
         device = ClientDevice(
@@ -167,19 +210,29 @@ class Wallet extends ChangeNotifier {
         device = await getDeviceByDeviceId(_deviceId!); // Fetch updated
         if (device != null) {
           clientDeviceId = device.id!;
-          debugPrint('🔗 Inserted new device with id: $clientDeviceId for $_deviceId');
+          debugPrint(
+            '🔗 Inserted new device with id: $clientDeviceId for $_deviceId',
+          );
         } else {
-          debugPrint('Debug: Inserted device but fetch returned null, using fallback clientDeviceId=1');
+          debugPrint(
+            'Debug: Inserted device but fetch returned null, using fallback clientDeviceId=1',
+          );
         }
       } else {
         clientDeviceId = device.id!;
       }
-      debugPrint('🔗 Using client_device_id: $clientDeviceId for device $_deviceId');
+      debugPrint(
+        '🔗 Using client_device_id: $clientDeviceId for device $_deviceId',
+      );
     } else {
-      debugPrint('Debug: _deviceId null in addTransaction, using fallback clientDeviceId=1');
+      debugPrint(
+        'Debug: _deviceId null in addTransaction, using fallback clientDeviceId=1',
+      );
     }
 
-    debugPrint('Debug: About to create and insert txn with clientDeviceId=$clientDeviceId, type=$type');
+    debugPrint(
+      'Debug: About to create and insert txn with clientDeviceId=$clientDeviceId, type=$type',
+    );
 
     final transaction = Tx(
       clientDeviceId: clientDeviceId,
@@ -191,62 +244,192 @@ class Wallet extends ChangeNotifier {
       createdAt: DateTime.now().toIso8601String(),
     );
 
-    // Add to in-memory list
-    _transactions.add(transaction);
-
-    // Create transaction with correct device ID (use var to avoid name conflict)
-    var newTransaction = Tx(
-      clientDeviceId: clientDeviceId,
-      type: type,
-      amount: amount,
-      item: item,
-      transactionId: transactionId,
-      category: category,
-      createdAt: DateTime.now().toIso8601String(),
-    );
-
     // Check if transaction already exists by transaction_id
     final db = await DatabaseProvider().database;
-    final existing = await db.query('transactions', where: 'transaction_id = ?', whereArgs: [transactionId]);
-    debugPrint('Debug: addTransaction existing check for $transactionId returned ${existing.length} rows');
+    final existing = await db.query(
+      'transactions',
+      where: 'transaction_id = ? AND client_device_id = ?',
+      whereArgs: [transactionId, clientDeviceId],
+      limit: 1,
+    );
+    debugPrint(
+      'Debug: addTransaction existing check for $transactionId returned ${existing.length} rows',
+    );
     if (existing.isNotEmpty) {
       debugPrint('Transaction already exists: $transactionId');
+      if (!_transactions.any((t) => t.transactionId == transactionId)) {
+        _transactions.add(Tx.fromMap(existing.first));
+        notifyListeners();
+      }
       return;
     }
-    debugPrint('Debug: No existing txn for $transactionId, clientDeviceId=$clientDeviceId, proceeding to insert');
+    debugPrint(
+      'Debug: No existing txn for $transactionId, clientDeviceId=$clientDeviceId, proceeding to insert',
+    );
 
     // Insert into the database
     try {
-      debugPrint('Debug: addTransaction about to call insertTransaction for $transactionId');
-      await insertTransaction(newTransaction);
-      debugPrint('Debug: addTransaction insertTransaction returned successfully for $transactionId');
-      debugPrint('✅ Transaction added to database (device_id: $clientDeviceId): ${newTransaction.toMap()}');
+      debugPrint(
+        'Debug: addTransaction about to call insertTransaction for $transactionId',
+      );
+      await insertTransaction(transaction);
+      _transactions.add(transaction);
+      debugPrint(
+        'Debug: addTransaction insertTransaction returned successfully for $transactionId',
+      );
+      debugPrint(
+        '✅ Transaction added to database (device_id: $clientDeviceId): ${transaction.toMap()}',
+      );
+      notifyListeners();
     } catch (e) {
       debugPrint('❌ Failed to add transaction to database: $e');
-      debugPrint('Debug: clientDeviceId=$clientDeviceId, newTransaction=${newTransaction.toMap()}, DB error details: ${e.toString()}');
+      debugPrint(
+        'Debug: clientDeviceId=$clientDeviceId, transaction=${transaction.toMap()}, DB error details: ${e.toString()}',
+      );
     }
-
-    notifyListeners(); // Notify listeners to update the UI
   }
 
   Future<List<Tx>> getTransactions() async {
-    final dbTransactions = await listTransactions();
-    final uniqueTransactions = <int, Tx>{}; // Use a map to remove duplicates by ID
-
-    for (final txn in dbTransactions) {
-      uniqueTransactions[txn['id']] = Tx.fromMap(txn);
-    }
-
-    return uniqueTransactions.values.toList();
+    if (_deviceId == null) return [];
+    final device = await getDeviceByDeviceId(_deviceId!);
+    if (device == null) return [];
+    return getTransactionsForDevice(device.id!);
   }
 
   String? _walletId;
   String? _deviceId;
   Timer? _refreshTimer;
+  Future<void>? _refreshInFlight;
+  bool _flushingPendingPurchases = false;
+  DateTime? _lastTransactionsFetchAt;
+
+  static const _pendingPurchasesKey = 'pending_purchases_v1';
+
+  Future<void> _enqueuePendingPurchase({
+    required String transactionId,
+    required double tokenCost,
+    String? item,
+    String? category,
+  }) async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_pendingPurchasesKey);
+    final list = <Map<String, dynamic>>[];
+    if (raw != null && raw.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is List) {
+          for (final e in decoded) {
+            if (e is Map) list.add(Map<String, dynamic>.from(e));
+          }
+        }
+      } catch (_) {}
+    }
+    list.add({
+      'transaction_id': transactionId,
+      'token_cost': tokenCost,
+      'item': item,
+      'category': category,
+      'device_id': _deviceId,
+      'queued_at': DateTime.now().toUtc().toIso8601String(),
+    });
+    await prefs.setString(_pendingPurchasesKey, jsonEncode(list));
+  }
+
+  Future<void> flushPendingPurchases() async {
+    if (_deviceId == null || _flushingPendingPurchases) return;
+    _flushingPendingPurchases = true;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_pendingPurchasesKey);
+      if (raw == null || raw.isEmpty) return;
+      final list = <Map<String, dynamic>>[];
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is List) {
+          for (final e in decoded) {
+            if (e is Map) list.add(Map<String, dynamic>.from(e));
+          }
+        }
+      } catch (_) {
+        return;
+      }
+      if (list.isEmpty) return;
+      final remaining = <Map<String, dynamic>>[];
+      final client = await MpesaClient.client;
+      for (final row in list) {
+        final txnId = (row['transaction_id'] ?? '').toString();
+        final cost = (row['token_cost'] as num?)?.toDouble() ?? 0;
+        if (txnId.isEmpty || cost <= 0) continue;
+        try {
+          final response = await client.post(
+            Uri.parse('${AppConfig.baseUrl}/transactions'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({
+              'device_id': _deviceId,
+              'type': 'item_purchase',
+              'transaction_id': txnId,
+              'token_cost': cost,
+              'item': row['item'],
+              'category': row['category'],
+            }),
+          );
+          final data = jsonDecode(response.body);
+          if (response.statusCode == 200 && data['success'] == true) {
+            debugPrint('✅ flushed offline purchase $txnId');
+          } else {
+            remaining.add(row);
+          }
+        } catch (_) {
+          remaining.add(row);
+        }
+      }
+      await prefs.setString(_pendingPurchasesKey, jsonEncode(remaining));
+    } finally {
+      _flushingPendingPurchases = false;
+    }
+  }
+
+  Future<Map<String, dynamic>> clearLocalCaches({
+    bool balance = true,
+    bool pendingPurchases = true,
+    bool transactions = false,
+  }) async {
+    final prefs = await SharedPreferences.getInstance();
+    final out = <String, dynamic>{};
+    if (pendingPurchases) {
+      await prefs.remove(_pendingPurchasesKey);
+      out['pending_purchases_cleared'] = true;
+    }
+    if (balance) {
+      await prefs.remove('balance');
+      _balance = 0;
+      out['balance_cleared'] = true;
+    }
+    if (transactions && _deviceId != null) {
+      try {
+        final db = await DatabaseProvider().database;
+        final id = await _getClientDeviceId();
+        if (id != null) {
+          final n = await db.delete(
+            'transactions',
+            where: 'client_device_id = ?',
+            whereArgs: [id],
+          );
+          out['transactions_deleted'] = n;
+        }
+        _transactions.clear();
+      } catch (e) {
+        out['transactions_error'] = e.toString();
+      }
+    }
+    notifyListeners();
+    return out;
+  }
 
   String? get walletId => _walletId;
   String? get deviceId => _deviceId;
-  List<WalletTransaction> get walletTransactions => List.unmodifiable(_transactions);
+  List<WalletTransaction> get walletTransactions =>
+      List.unmodifiable(_transactions);
 
   /// Use AppConfig.baseUrl for backend
 
@@ -287,8 +470,11 @@ class Wallet extends ChangeNotifier {
     // Seed last-known balance + transactions from local DB first (offline cold start)
     await _seedFromLocal();
 
-    await HandshakeLogger.instance.log('init', HandshakeStatus.ok,
-        'device_id=${_deviceId!.length > 12 ? _deviceId!.substring(0, 12) : _deviceId}…');
+    await HandshakeLogger.instance.log(
+      'init',
+      HandshakeStatus.ok,
+      'device_id=${_deviceId!.length > 12 ? _deviceId!.substring(0, 12) : _deviceId}…',
+    );
 
     // Single registration path: DeviceRegistrationService owns /device/add.
     // Calling _registerWithServer here as well was creating a second backend
@@ -303,7 +489,10 @@ class Wallet extends ChangeNotifier {
     await _maybeElectAsAdmin(_deviceId!);
 
     _refreshTimer?.cancel();
-    _refreshTimer = Timer.periodic(const Duration(seconds: 4), (_) => refreshWallet());
+    _refreshTimer = Timer.periodic(
+      const Duration(seconds: 12),
+      (_) => refreshWallet(),
+    );
   }
 
   /// Legacy entry point — now delegates to the single registration service
@@ -321,6 +510,7 @@ class Wallet extends ChangeNotifier {
         HandshakeStatus.ok,
         'via DeviceRegistrationService',
       );
+      debugPrint('🔗 _registerWithServer: registered device $deviceId');
       return;
       // Unreachable legacy HTTP path kept for reference / emergency patch.
       // ignore: dead_code
@@ -337,7 +527,8 @@ class Wallet extends ChangeNotifier {
         final data = jsonDecode(res.body);
         _walletId = data["wallet_id"] ?? deviceId;
         _deviceId = data["device_id"] ?? deviceId;
-        final fetchedTokens = (data["tokens"] as num?)?.toInt() ?? _balance.toInt();
+        final fetchedTokens =
+            (data["tokens"] as num?)?.toInt() ?? _balance.toInt();
         _balance = fetchedTokens.toDouble();
         _isOffline = false;
 
@@ -355,8 +546,13 @@ class Wallet extends ChangeNotifier {
           } else {
             final currentTokens = device.tokens;
             if (currentTokens != fetchedTokens) {
-              await updateDeviceTokens(_deviceId!, fetchedTokens - currentTokens);
-              debugPrint('🔗 Synced DB tokens to Chainz after register: $fetchedTokens');
+              await updateDeviceTokens(
+                _deviceId!,
+                fetchedTokens - currentTokens,
+              );
+              debugPrint(
+                '🔗 Synced DB tokens to Chainz after register: $fetchedTokens',
+              );
             }
           }
         }
@@ -365,8 +561,14 @@ class Wallet extends ChangeNotifier {
         await prefs.setString("wallet_id", _walletId!);
         await prefs.setString("device_id", _deviceId!);
 
-        debugPrint("✅ Device registered with Chainz: $_deviceId ($_walletId), tokens: $fetchedTokens");
-        await HandshakeLogger.instance.log('register', HandshakeStatus.ok, 'tokens=$fetchedTokens');
+        debugPrint(
+          "✅ Device registered with Chainz: $_deviceId ($_walletId), tokens: $fetchedTokens",
+        );
+        await HandshakeLogger.instance.log(
+          'register',
+          HandshakeStatus.ok,
+          'tokens=$fetchedTokens',
+        );
 
         // Layer B: register Keystore public key on backend
         final pubKeyPem = await DeviceIdentityService.getPublicKeyPem();
@@ -375,26 +577,45 @@ class Wallet extends ChangeNotifier {
             final keyRes = await client.post(
               Uri.parse('${AppConfig.baseUrl}/device/add'),
               headers: {'Content-Type': 'application/json'},
-              body: jsonEncode({'device_id': _deviceId, 'public_key': pubKeyPem}),
+              body: jsonEncode({
+                'device_id': _deviceId,
+                'public_key': pubKeyPem,
+              }),
             );
             await HandshakeLogger.instance.log(
               'keystore',
-              keyRes.statusCode == 200 ? HandshakeStatus.ok : HandshakeStatus.fail,
-              keyRes.statusCode == 200 ? 'Public key registered' : 'HTTP ${keyRes.statusCode}',
+              keyRes.statusCode == 200
+                  ? HandshakeStatus.ok
+                  : HandshakeStatus.fail,
+              keyRes.statusCode == 200
+                  ? 'Public key registered'
+                  : 'HTTP ${keyRes.statusCode}',
             );
           } catch (e) {
-            await HandshakeLogger.instance.log('keystore', HandshakeStatus.fail, 'Key registration error: $e');
+            await HandshakeLogger.instance.log(
+              'keystore',
+              HandshakeStatus.fail,
+              'Key registration error: $e',
+            );
           }
         }
       } else {
         debugPrint("⚠️ Registration failed: ${res.body}");
-        await HandshakeLogger.instance.log('register', HandshakeStatus.fail, 'HTTP ${res.statusCode}');
+        await HandshakeLogger.instance.log(
+          'register',
+          HandshakeStatus.fail,
+          'HTTP ${res.statusCode}',
+        );
         _isOffline = true;
         notifyListeners();
       }
     } catch (e) {
       debugPrint("⚠️ Registration error: $e");
-      await HandshakeLogger.instance.log('register', HandshakeStatus.fail, 'Network error: $e');
+      await HandshakeLogger.instance.log(
+        'register',
+        HandshakeStatus.fail,
+        'Network error: $e',
+      );
       _isOffline = true;
       notifyListeners();
     }
@@ -403,7 +624,10 @@ class Wallet extends ChangeNotifier {
   }
 
   /// Retry HTTP requests with exponential backoff
-  Future<T> _retryHttpRequest<T>(Future<T> Function() request, {int maxRetries = 3}) async {
+  Future<T> _retryHttpRequest<T>(
+    Future<T> Function() request, {
+    int maxRetries = 3,
+  }) async {
     int attempt = 0;
     while (attempt < maxRetries) {
       try {
@@ -414,9 +638,11 @@ class Wallet extends ChangeNotifier {
           debugPrint("⚠️ Request failed after $maxRetries attempts: $e");
           rethrow;
         }
-        
+
         final delay = Duration(milliseconds: pow(2, attempt).toInt() * 1000);
-        debugPrint("⚠️ Request failed (attempt $attempt/$maxRetries), retrying in ${delay.inSeconds}s...");
+        debugPrint(
+          "⚠️ Request failed (attempt $attempt/$maxRetries), retrying in ${delay.inSeconds}s...",
+        );
         await Future.delayed(delay);
       }
     }
@@ -431,15 +657,27 @@ class Wallet extends ChangeNotifier {
       final simInfo = await PlatformChannels.getSimInfo();
       final rawPhone = simInfo['line1Number'] as String? ?? '';
       if (rawPhone.isEmpty) {
-        await HandshakeLogger.instance.log('elect', HandshakeStatus.fail, 'No SIM / no phone permission — skipped (wallet does not request telephony)');
+        await HandshakeLogger.instance.log(
+          'elect',
+          HandshakeStatus.fail,
+          'No SIM / no phone permission — skipped (wallet does not request telephony)',
+        );
         return;
       }
       final phone = rawPhone.replaceAll(RegExp(r'[^0-9]'), '');
       if (!AppConfig.isAdminDevice(phone)) {
-        await HandshakeLogger.instance.log('elect', HandshakeStatus.fail, 'Phone $phone ≠ admin — skipped');
+        await HandshakeLogger.instance.log(
+          'elect',
+          HandshakeStatus.fail,
+          'Phone $phone ≠ admin — skipped',
+        );
         return;
       }
-      await HandshakeLogger.instance.log('elect', HandshakeStatus.pending, 'SIM matched ($phone), requesting challenge…');
+      await HandshakeLogger.instance.log(
+        'elect',
+        HandshakeStatus.pending,
+        'SIM matched ($phone), requesting challenge…',
+      );
 
       final client = await MpesaClient.client;
 
@@ -447,16 +685,30 @@ class Wallet extends ChangeNotifier {
       String? nonce;
       try {
         final challengeRes = await client.get(
-          Uri.parse('${AppConfig.baseUrl}/api/admin/challenge?device_id=$deviceId'),
+          Uri.parse(
+            '${AppConfig.baseUrl}/api/admin/challenge?device_id=$deviceId',
+          ),
         );
         if (challengeRes.statusCode == 200) {
           nonce = (jsonDecode(challengeRes.body) as Map)['nonce'] as String?;
-          await HandshakeLogger.instance.log('challenge', HandshakeStatus.ok, 'Nonce received');
+          await HandshakeLogger.instance.log(
+            'challenge',
+            HandshakeStatus.ok,
+            'Nonce received',
+          );
         } else {
-          await HandshakeLogger.instance.log('challenge', HandshakeStatus.fail, 'HTTP ${challengeRes.statusCode}');
+          await HandshakeLogger.instance.log(
+            'challenge',
+            HandshakeStatus.fail,
+            'HTTP ${challengeRes.statusCode}',
+          );
         }
       } catch (e) {
-        await HandshakeLogger.instance.log('challenge', HandshakeStatus.fail, 'Network error: $e');
+        await HandshakeLogger.instance.log(
+          'challenge',
+          HandshakeStatus.fail,
+          'Network error: $e',
+        );
       }
 
       // Step 2: Sign nonce with Keystore private key
@@ -469,10 +721,16 @@ class Wallet extends ChangeNotifier {
           await HandshakeLogger.instance.log(
             'sign',
             signature != null ? HandshakeStatus.ok : HandshakeStatus.fail,
-            signature != null ? 'Nonce signed with Keystore key' : 'Signature returned null',
+            signature != null
+                ? 'Nonce signed with Keystore key'
+                : 'Signature returned null',
           );
         } catch (e) {
-          await HandshakeLogger.instance.log('sign', HandshakeStatus.fail, 'Keystore error: $e');
+          await HandshakeLogger.instance.log(
+            'sign',
+            HandshakeStatus.fail,
+            'Keystore error: $e',
+          );
         }
       }
 
@@ -493,15 +751,26 @@ class Wallet extends ChangeNotifier {
         await AppConfig.setAdminStatus(true);
         notifyListeners();
         await HandshakeLogger.instance.log(
-          'elect', HandshakeStatus.ok,
-          signed ? 'Elected — signature verified ✅' : 'Elected — phone-match only ⚠️',
+          'elect',
+          HandshakeStatus.ok,
+          signed
+              ? 'Elected — signature verified ✅'
+              : 'Elected — phone-match only ⚠️',
         );
         debugPrint('✅ Admin elected: $deviceId ($phone) signed=$signed');
       } else {
-        await HandshakeLogger.instance.log('elect', HandshakeStatus.fail, 'HTTP ${res.statusCode}: ${res.body}');
+        await HandshakeLogger.instance.log(
+          'elect',
+          HandshakeStatus.fail,
+          'HTTP ${res.statusCode}: ${res.body}',
+        );
       }
     } catch (e) {
-      await HandshakeLogger.instance.log('elect', HandshakeStatus.fail, 'Exception: $e');
+      await HandshakeLogger.instance.log(
+        'elect',
+        HandshakeStatus.fail,
+        'Exception: $e',
+      );
       debugPrint('⚠️ Admin election error: $e');
     }
   }
@@ -522,25 +791,32 @@ class Wallet extends ChangeNotifier {
       return ty == 'debit' || ty == 'item_purchase';
     });
     if (hasSpend || _transactions.isNotEmpty) {
-      _transactions.removeWhere((t) => (t.transactionId ?? '').startsWith('credit_e2_'));
+      _transactions.removeWhere(
+        (t) => (t.transactionId ?? '').startsWith('credit_chainz_'),
+      );
       return;
     }
     final hasRealCredit = _transactions.any((t) {
       final id = t.transactionId ?? '';
-      final isCredit = t.type == 'credit' || t.type == 'gift' || t.type == 'purchase_token';
-      return isCredit && !id.startsWith('credit_e2_');
+      final isCredit =
+          t.type == 'credit' || t.type == 'gift' || t.type == 'purchase_token';
+      return isCredit && !id.startsWith('credit_chainz_');
     });
     if (hasRealCredit) {
-      _transactions.removeWhere((t) => (t.transactionId ?? '').startsWith('credit_e2_'));
+      _transactions.removeWhere(
+        (t) => (t.transactionId ?? '').startsWith('credit_chainz_'),
+      );
       return;
     }
-    final hasCredit = _transactions.any((t) =>
-        t.type == 'credit' || t.type == 'gift' || t.type == 'purchase_token');
+    final hasCredit = _transactions.any(
+      (t) =>
+          t.type == 'credit' || t.type == 'gift' || t.type == 'purchase_token',
+    );
     if (hasCredit) return;
     try {
       final localDevice = await getDeviceByDeviceId(_deviceId!);
       final clientDeviceId = localDevice?.id ?? 0;
-      final txnId = 'credit_e2_${_deviceId}_${balance.toInt()}';
+      final txnId = 'credit_chainz_${_deviceId}_${balance.toInt()}';
       final exists = _transactions.any((t) => t.transactionId == txnId);
       if (exists) return;
       final tx = Tx(
@@ -570,164 +846,17 @@ class Wallet extends ChangeNotifier {
     }
   }
 
-  Future<bool> _applyE2Profile() async {
-    // MVP: Storj client_device.json is balance authority when celoEnabled=false.
-    if (!AppConfig.e2AvailabilityEnabled || _deviceId == null || _deviceId!.isEmpty) {
-      return false;
-    }
-    final before = _uiSignature();
-    try {
-      var profile =
-          await E2AvailabilityService.instance.fetchClientDevice(_deviceId!);
-      // After DeviceBound, indexer may publish under wallet address path.
-      if (profile == null || profile['tokens'] == null) {
-        try {
-          final prefs = await SharedPreferences.getInstance();
-          final addr = prefs.getString('wallet_address');
-          if (addr != null && addr.isNotEmpty && addr != _deviceId) {
-            profile = await E2AvailabilityService.instance.fetchClientDevice(addr);
-          }
-        } catch (_) {}
-      }
-      if (profile == null || profile['tokens'] == null) {
-        debugPrint('⚠️ e2 profile miss for $_deviceId');
-        return false;
-      }
-      final tokens = (profile['tokens'] as num).toDouble();
-      final holdUntil = _suppressStaleBalanceUntil;
-      final holdAt = _suppressStaleAtOrAbove;
-      final keepOptimistic = holdUntil != null &&
-          holdAt != null &&
-          DateTime.now().isBefore(holdUntil) &&
-          tokens + 0.001 >= holdAt &&
-          tokens > _balance;
-      if (keepOptimistic) {
-        debugPrint('💰 keeping optimistic balance $_balance (e2 still $tokens)');
-      } else {
-        _balance = tokens;
-        if (holdAt != null && tokens + 0.001 < holdAt) {
-          _suppressStaleBalanceUntil = null;
-          _suppressStaleAtOrAbove = null;
-        }
-      }
-      _isOffline = false;
-      debugPrint('💰 Balance from e2 profile: $_balance');
-      try {
-        final prefs = await SharedPreferences.getInstance();
-        await prefs.setDouble('balance', _balance);
-      } catch (_) {}
-      // Ensure a durable credit row exists when balance is non-zero (admin gift).
-      await _ensureCreditTxnVisible(_balance);
-      try {
-        final d = await getDeviceByDeviceId(_deviceId!);
-        if (d == null) {
-          await insertDevice(ClientDevice(
-            deviceId: _deviceId!,
-            walletId: _walletId ?? _deviceId!,
-            tokens: _balance.toInt(),
-          ));
-        } else if (d.tokens != _balance.toInt()) {
-          await updateDeviceTokens(_deviceId!, _balance.toInt() - d.tokens);
-        }
-      } catch (e) {
-        debugPrint('⚠️ e2 local token persist: $e');
-      }
-      final backendIsAdmin =
-          profile['is_admin'] == true || profile['is_admin'] == 1;
-      if (backendIsAdmin != AppConfig.isAdminRuntime) {
-        await AppConfig.setAdminStatus(backendIsAdmin);
-        AdminSmsReconciler.instance.ensureActive();
-      }
-      final tweaked = profile['account_tweaked'] == true ||
-          profile['account_tweaked'] == 1;
-      if (tweaked != _accountTweaked) {
-        _accountTweaked = tweaked;
-        try {
-          final prefs = await SharedPreferences.getInstance();
-          await prefs.setBool('account_tweaked', tweaked);
-        } catch (_) {}
-        debugPrint('🔧 account_tweaked from e2 → $tweaked');
-      }
-      try {
-        final e2Txns =
-            await E2AvailabilityService.instance.fetchTransactions(_deviceId!);
-        if (e2Txns.isNotEmpty) {
-          final db = await DatabaseProvider().database;
-          final localDevice = await getDeviceByDeviceId(_deviceId!);
-          final clientDeviceId = localDevice?.id ?? 0;
-          for (final raw in e2Txns) {
-            final m = Map<String, dynamic>.from(raw);
-            final txnId = m['transaction_id'];
-            if (txnId == null) continue;
-            final existing = await db.query(
-              'transactions',
-              where: 'transaction_id = ?',
-              whereArgs: [txnId],
-            );
-            if (existing.isEmpty && clientDeviceId != 0) {
-              await db.insert(
-                'transactions',
-                Tx(
-                  clientDeviceId: clientDeviceId,
-                  type: m['type']?.toString() ?? 'unknown',
-                  amount: (m['amount'] as num?)?.toDouble() ?? 0,
-                  transactionId: txnId.toString(),
-                  item: m['item']?.toString(),
-                  category: m['category']?.toString(),
-                  createdAt: m['created_at']?.toString() ??
-                      DateTime.now().toUtc().toIso8601String(),
-                ).toMap(),
-              );
-            }
-          }
-          final parsed = e2Txns.map((raw) {
-              final m = Map<String, dynamic>.from(raw);
-              m['client_device_id'] = m['client_device_id'] ?? 0;
-              m['amount'] = (m['amount'] as num?)?.toDouble() ?? 0.0;
-              return Tx.fromMap(m);
-            }).toList();
-          // Merge: never flash empty list if e2 briefly returns []
-          final byId = <String, Tx>{
-            for (final x in _transactions)
-              (x.transactionId ?? 'id_${x.id}'): x,
-          };
-          for (final x in parsed) {
-            byId[x.transactionId ?? 'id_${x.id}'] = x;
-          }
-          _transactions
-            ..clear()
-            ..addAll(byId.values);
-          final hasReal = _transactions.any((t) {
-            final id = t.transactionId ?? '';
-            final isC = t.type == 'credit' || t.type == 'gift';
-            return isC && !id.startsWith('credit_e2_');
-          });
-          if (hasReal) {
-            _transactions.removeWhere((t) => (t.transactionId ?? '').startsWith('credit_e2_'));
-          }
-          // Collapse same-amount credit/gift duplicates
-          final seen = <String>{};
-          _transactions.removeWhere((t) {
-            if (t.type != 'credit' && t.type != 'gift') return false;
-            final k = '${t.type}_${t.amount}';
-            if (seen.contains(k)) return true;
-            seen.add(k);
-            return false;
-          });
-          debugPrint('✅ e2 transactions → ${_transactions.length}');
-        }
-      } catch (e) {
-        debugPrint('⚠️ e2 transactions: $e');
-      }
-      _notifyIfChanged(before);
-      return true;
-    } catch (e) {
-      debugPrint('⚠️ _applyE2Profile failed: $e');
-      return false;
-    }
+  Future<void> refreshWallet() {
+    final inFlight = _refreshInFlight;
+    if (inFlight != null) return inFlight;
+    final refresh = _refreshWallet();
+    _refreshInFlight = refresh;
+    return refresh.whenComplete(() {
+      if (identical(_refreshInFlight, refresh)) _refreshInFlight = null;
+    });
   }
 
-  Future<void> refreshWallet() async {
+  Future<void> _refreshWallet() async {
     // MVP: balance truth = Storj client_device.json + local store (celoEnabled=false).
     // Dual-network: when celoEnabled, Sepolia balanceOf wins when reachable.
     if (AppConfig.celoEnabled) {
@@ -750,21 +879,15 @@ class Wallet extends ChangeNotifier {
 
     if (_deviceId == null) return;
     final before = _uiSignature();
+    final previousBalance = _balance;
 
-    // MVP: e2 profile is authority for tokens when Celo is off.
+    // Chainz3 SQL is the wallet authority in direct-REST mode.
     var balanceFromE2 = false;
-    if (AppConfig.e2AvailabilityEnabled && !AppConfig.celoEnabled) {
-      try {
-        balanceFromE2 = await _applyE2Profile();
-      } catch (e) {
-        debugPrint('⚠️ e2 profile in refreshWallet: $e');
-      }
-    }
 
     try {
       final client = await MpesaClient.client;
-  
-      // Flags optional — short timeout; must not wipe e2 balance
+
+      // Flags optional — short timeout; must not wipe chainz balance
       bool resetFlag = false;
       try {
         final flagsRes = await client
@@ -772,46 +895,91 @@ class Wallet extends ChangeNotifier {
             .timeout(const Duration(seconds: 4));
         if (flagsRes.statusCode == 200) {
           final flagsData = jsonDecode(flagsRes.body);
-          resetFlag = flagsData['reset_flag'] == true || flagsData['reset_flag'] == 1;
+          resetFlag =
+              flagsData['reset_flag'] == true || flagsData['reset_flag'] == 1;
           debugPrint('🔄 Fetched flags: reset_flag=$resetFlag');
         }
       } catch (e) {
         debugPrint('⚠️ flags fetch skipped: $e');
       }
-  
+
       if (resetFlag && !balanceFromE2) {
-        debugPrint('🔄 Reset flag detected in refreshWallet, clearing local data');
+        debugPrint(
+          '🔄 Reset flag detected in refreshWallet, clearing local data',
+        );
         final db = await DatabaseProvider().database;
-        await db.delete('transactions', where: 'client_device_id = ?', whereArgs: [await _getClientDeviceId()]);
-        await db.delete('payment', where: 'client_device_id = ?', whereArgs: [await _getClientDeviceId()]);
+        await db.delete(
+          'transactions',
+          where: 'client_device_id = ?',
+          whereArgs: [await _getClientDeviceId()],
+        );
+        await db.delete(
+          'payment',
+          where: 'client_device_id = ?',
+          whereArgs: [await _getClientDeviceId()],
+        );
         _balance = 0.0;
         _transactions.clear();
+        _lastTransactionsFetchAt = null;
         try {
-          await client.post(Uri.parse('${AppConfig.baseUrl}/api/clear-reset-flag/$_deviceId'));
+          await client.post(
+            Uri.parse('${AppConfig.baseUrl}/api/clear-reset-flag/$_deviceId'),
+          );
         } catch (_) {}
         debugPrint('🔄 Local reset completed and flag cleared');
       }
-  
-      // e2 profile already applied at top of refreshWallet
 
-      // Legacy HTTP balance only when availability layer is off.
-      if (AppConfig.e2AvailabilityEnabled) {
-        if (!balanceFromE2) {
-          _isOffline = true;
-          debugPrint('⚠️ e2 profile miss for $_deviceId — local seed (no chainz2 HTTP)');
+      // chainz profile already applied at top of refreshWallet
+
+      // Always load balance from chainz when Celo is off (TAC/SMS write SQL only).
+      final preferChainzBalance = !AppConfig.celoEnabled;
+      var balanceRes;
+      try {
+        balanceRes = await client
+            .get(Uri.parse('${AppConfig.baseUrl}/device/info/$_deviceId'))
+            .timeout(const Duration(seconds: 8));
+      } catch (e) {
+        debugPrint(
+          '⚠️ device/info failed for $_deviceId: $e — keep cached balance $_balance',
+        );
+        balanceRes = null;
+        _isOffline = true;
+        try {
+          final prefs = await SharedPreferences.getInstance();
+          final cached = prefs.getDouble('balance');
+          if (cached != null && cached > _balance) {
+            _balance = cached;
+          } else {
+            await prefs.setDouble('balance', _balance);
+          }
+        } catch (_) {}
+      }
+      if (balanceRes != null && balanceRes.statusCode == 404) {
+        debugPrint('🪪 device/info 404 for $_deviceId — POST /device/add');
+        try {
+          await _registerWithServer(_deviceId!);
+          balanceRes = await client
+              .get(Uri.parse('${AppConfig.baseUrl}/device/info/$_deviceId'))
+              .timeout(const Duration(seconds: 8));
+        } catch (e) {
+          debugPrint('⚠️ auto-register after device/info 404: $e');
         }
       }
-      final balanceRes = AppConfig.e2AvailabilityEnabled
-          ? null
-          : await client.get(Uri.parse('${AppConfig.baseUrl}/device/info/$_deviceId'));
-      if (!AppConfig.e2AvailabilityEnabled &&
-          !balanceFromE2 &&
-          balanceRes != null &&
-          balanceRes.statusCode == 200) {
+      if (balanceRes != null && balanceRes.statusCode == 200) {
         final balanceData = jsonDecode(balanceRes.body);
+        // Server is authority when reachable; then flush offline spends.
         _balance = (balanceData['tokens'] ?? 0).toDouble();
         _isOffline = false;
-        debugPrint('💰 Balance from backend: $_balance');
+        debugPrint('💰 Balance from chainz ($_deviceId): $_balance');
+        unawaited(flushPendingPurchases());
+        try {
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.setDouble('balance', _balance);
+          final d = await getDeviceByDeviceId(_deviceId!);
+          if (d != null && d.tokens != _balance.toInt()) {
+            await updateDeviceTokens(_deviceId!, _balance.toInt() - d.tokens);
+          }
+        } catch (_) {}
 
         // Admin designation from the backend (chainz2 dashboard "Make Admin").
         // This is the FALLBACK to SIM-election: on devices where the SIM won't
@@ -836,49 +1004,38 @@ class Wallet extends ChangeNotifier {
           }
         }
       }
-  
-      // Local + optional chainz2 HTTP only. No Supabase wallet transaction feed.
+
+      // Transactions: always from chainz when Celo is off.
       List<dynamic> backendTxns = [];
-      if (AppConfig.e2AvailabilityEnabled) {
-        // Catalogue-only bucket — do not pull wallets/*/transactions.json.
+      if (AppConfig.celoEnabled) {
         backendTxns = [];
-      } else {
-        final txnRes = await client
-            .get(Uri.parse('${AppConfig.baseUrl}/device/transactions/$_deviceId'));
-        if (txnRes.statusCode == 200) {
-          backendTxns = jsonDecode(txnRes.body) as List;
-        } else {
-          debugPrint('⚠️ Failed to fetch transactions: ${txnRes.statusCode}');
+      } else if (_lastTransactionsFetchAt == null ||
+          DateTime.now().difference(_lastTransactionsFetchAt!).inSeconds >=
+              60 ||
+          _balance != previousBalance) {
+        try {
+          final txnRes = await client
+              .get(
+                Uri.parse(
+                  '${AppConfig.baseUrl}/device/transactions/$_deviceId',
+                ),
+              )
+              .timeout(const Duration(seconds: 8));
+          if (txnRes.statusCode == 200) {
+            backendTxns = jsonDecode(txnRes.body) as List;
+            _lastTransactionsFetchAt = DateTime.now();
+            debugPrint('📜 chainz returned ${backendTxns.length} transactions');
+          } else {
+            debugPrint('⚠️ Failed to fetch transactions: ${txnRes.statusCode}');
+          }
+        } catch (e) {
+          debugPrint('⚠️ transactions fetch: $e');
         }
       }
       if (backendTxns.isNotEmpty) {
-        final db = await DatabaseProvider().database;
         final localDevice = await getDeviceByDeviceId(_deviceId!);
         if (localDevice != null) {
-          final clientDeviceId = localDevice.id!;
-          for (final raw in backendTxns) {
-            final backendTxnJson = Map<String, dynamic>.from(raw as Map);
-            final txnId = backendTxnJson['transaction_id'];
-            if (txnId == null) continue;
-            final existing = await db.query(
-              'transactions',
-              where: 'transaction_id = ?',
-              whereArgs: [txnId],
-            );
-            if (existing.isEmpty) {
-              final txn = Tx(
-                clientDeviceId: clientDeviceId,
-                type: backendTxnJson['type'] ?? 'unknown',
-                amount: (backendTxnJson['amount'] ?? 0).toDouble(),
-                transactionId: txnId.toString(),
-                item: backendTxnJson['item'],
-                category: backendTxnJson['category'],
-                createdAt: backendTxnJson['created_at'] ??
-                    DateTime.now().toUtc().toIso8601String(),
-              );
-              await db.insert('transactions', txn.toMap());
-            }
-          }
+          await syncBackendTransactions(backendTxns, localDevice.id!);
         }
         _transactions.clear();
         for (final raw in backendTxns) {
@@ -888,27 +1045,35 @@ class Wallet extends ChangeNotifier {
           m['amount'] = (m['amount'] as num?)?.toDouble() ?? 0.0;
           _transactions.add(Tx.fromMap(m));
         }
-        debugPrint('✅ Synced ${_transactions.length} transactions into wallet UI');
+        debugPrint(
+          '✅ Synced ${_transactions.length} transactions into wallet UI',
+        );
       } else if (!resetFlag && _transactions.isEmpty) {
-        final localTxns = await listTransactions();
+        final localDevice = await getDeviceByDeviceId(_deviceId!);
+        final localTxns = localDevice == null
+            ? <Tx>[]
+            : await getTransactionsForDevice(localDevice.id!);
         _transactions.clear();
-        _transactions.addAll(localTxns.map((t) => Tx.fromMap(t)));
+        _transactions.addAll(localTxns);
       }
-  
+
       // Sync local device tokens to backend balance if needed (skip if reset)
       if (!resetFlag) {
         final localDevice = await getDeviceByDeviceId(_deviceId!);
         if (localDevice != null && localDevice.tokens != _balance.toInt()) {
-          await updateDeviceTokens(_deviceId!, _balance.toInt() - localDevice.tokens);
+          await updateDeviceTokens(
+            _deviceId!,
+            _balance.toInt() - localDevice.tokens,
+          );
           debugPrint('💰 Synced local DB to backend balance: $_balance');
         }
       }
-  
+
       _notifyIfChanged(before);
       await _persist();
     } catch (e) {
       debugPrint("⚠️ Wallet refresh failed: $e");
-      // Do not overwrite a successful e2 balance with stale local tokens (e.g. 1000).
+      // Do not overwrite a successful chainz balance with stale local tokens (e.g. 1000).
       if (!balanceFromE2) {
         _isOffline = true;
         await _seedFromLocal();
@@ -935,12 +1100,7 @@ class Wallet extends ChangeNotifier {
       } else {
         final lastKnown = prefs.getDouble("balance");
         if (lastKnown != null) _balance = lastKnown;
-        final localTxns = await listTransactions();
-        if (localTxns.isNotEmpty) {
-          _transactions
-            ..clear()
-            ..addAll(localTxns.map((t) => Tx.fromMap(t)));
-        }
+        _transactions.clear();
         debugPrint(
           '💾 Wallet local seed (no device row): balance=$_balance '
           'txns=${_transactions.length}',
@@ -951,16 +1111,18 @@ class Wallet extends ChangeNotifier {
       debugPrint('⚠️ Wallet._seedFromLocal failed: $e');
     }
   }
-  
+
   Future<int> _getClientDeviceId() async {
     if (_deviceId == null) return 1;
     final device = await getDeviceByDeviceId(_deviceId!);
     return device?.id ?? 1;
   }
 
-
   /// Purchase tokens
-  Future<Map<String, dynamic>?> purchaseTokens(int tokenCount, double kshAmount) async {
+  Future<Map<String, dynamic>?> purchaseTokens(
+    int tokenCount,
+    double kshAmount,
+  ) async {
     if (_deviceId == null) {
       await init();
       if (_deviceId == null) return null;
@@ -981,7 +1143,12 @@ class Wallet extends ChangeNotifier {
         final result = jsonDecode(res.body);
         final txnId = result['transaction_id'];
         // Log transaction locally using backend txn_id
-        await addTransaction(type: 'credit', amount: tokenCount.toDouble(), item: 'Token purchase', transactionId: txnId);
+        await addTransaction(
+          type: 'credit',
+          amount: tokenCount.toDouble(),
+          item: 'Token purchase',
+          transactionId: txnId,
+        );
         await refreshWallet();
         return {'success': true, 'transaction_id': txnId};
       } else {
@@ -994,29 +1161,16 @@ class Wallet extends ChangeNotifier {
     }
   }
 
-/// Purchase item
+  /// Purchase item
 
-  /// Push a server-side token total into the UI immediately (TAC/SMS redeem).
-  Future<void> applyRemoteBalance(double tokens) async {
-    _balance = tokens;
-    _isOffline = false;
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setDouble('balance', _balance);
-      if (_deviceId != null) {
-        try {
-          final d = await getDeviceByDeviceId(_deviceId!);
-          if (d != null && d.tokens != _balance.toInt()) {
-            await updateDeviceTokens(_deviceId!, _balance.toInt() - d.tokens);
-          }
-        } catch (_) {}
-      }
-    } catch (_) {}
-    notifyListeners();
-    debugPrint('💰 applyRemoteBalance -> $_balance');
-  }
+  /// Desk/micro-server: wipe cached balance + offline purchase queue (not server).
 
-  Future<Map<String, dynamic>?> purchaseItem(String item, int tokenCost, {String? category, List<String>? episodes}) async {
+  Future<Map<String, dynamic>?> purchaseItem(
+    String item,
+    int tokenCost, {
+    String? category,
+    List<String>? episodes,
+  }) async {
     if (_deviceId == null) {
       await init();
       if (_deviceId == null) return null;
@@ -1025,29 +1179,83 @@ class Wallet extends ChangeNotifier {
       // MVP (celoEnabled=false): debit locally + outbox for chainz2 worker.
       // Integrity: worker reconciles txn_* against balance; UI stays responsive.
       if (!AppConfig.celoEnabled) {
+        // Prefer live chainz balance; keep last cached if offline.
+        var serverReachable = false;
+        try {
+          final client = await MpesaClient.client;
+          final info = await client
+              .get(Uri.parse('${AppConfig.baseUrl}/device/info/$_deviceId'))
+              .timeout(const Duration(seconds: 6));
+          if (info.statusCode == 200) {
+            final data = jsonDecode(info.body);
+            _balance = (data['tokens'] ?? _balance).toDouble();
+            _isOffline = false;
+            serverReachable = true;
+            debugPrint('💰 purchase pre-check balance from chainz: $_balance');
+          }
+        } catch (e) {
+          debugPrint('⚠️ purchase pre-check device/info (using cache): $e');
+          _isOffline = true;
+        }
         if (_balance < tokenCost) {
-          debugPrint('⚠️ purchase: insufficient balance $_balance < $tokenCost');
+          debugPrint(
+            '⚠️ purchase: insufficient balance $_balance < $tokenCost',
+          );
           return null;
         }
         final txnId =
-            'e2_spend_${DateTime.now().millisecondsSinceEpoch}_$_deviceId';
-        final put = await E2AvailabilityService.instance.putTxnOutbox(
-          userId: _deviceId!,
-          transactionId: txnId,
-          tokenCost: tokenCost.toDouble(),
-          item: item,
-          category: category,
-        );
-        if (!put) {
-          debugPrint('⚠️ purchase outbox failed: ${E2AvailabilityService.lastWriteError}');
-          return null;
+            'chainz_spend_${DateTime.now().millisecondsSinceEpoch}_$_deviceId';
+        Map<String, dynamic>? purchaseResult;
+        if (serverReachable) {
+          try {
+            final client = await MpesaClient.client;
+            final response = await client
+                .post(
+                  Uri.parse('${AppConfig.baseUrl}/transactions'),
+                  headers: {'Content-Type': 'application/json'},
+                  body: jsonEncode({
+                    'device_id': _deviceId,
+                    'type': 'item_purchase',
+                    'transaction_id': txnId,
+                    'token_cost': tokenCost,
+                    'item': item,
+                    'category': category,
+                  }),
+                )
+                .timeout(const Duration(seconds: 8));
+            if (response.statusCode == 200) {
+              final data = jsonDecode(response.body);
+              if (data['success'] == true) purchaseResult = data;
+            }
+          } catch (e) {
+            debugPrint('⚠️ purchase submit failed; queueing $txnId: $e');
+          }
         }
-        _balance = (_balance - tokenCost).clamp(0, double.infinity);
+        if (purchaseResult == null) {
+          // Offline / chainz down: allow spend against last known balance,
+          // queue for propagation when server returns.
+          debugPrint(
+            '🛒 offline purchase queue $txnId cost=$tokenCost (bal=$_balance)',
+          );
+          await _enqueuePendingPurchase(
+            transactionId: txnId,
+            tokenCost: tokenCost.toDouble(),
+            item: item,
+            category: category,
+          );
+          _balance = (_balance - tokenCost).clamp(0, double.infinity);
+          _isOffline = true;
+        } else {
+          _balance =
+              (purchaseResult['tokens'] as num?)?.toDouble() ??
+              (_balance - tokenCost);
+          _isOffline = false;
+        }
         await addTransaction(
-          type: 'debit',
+          type: 'item_purchase',
           amount: tokenCost.toDouble(),
           item: item,
-          transactionId: txnId,
+          transactionId: purchaseResult?['transaction_id']?.toString() ?? txnId,
           category: category,
         );
         try {
@@ -1059,9 +1267,7 @@ class Wallet extends ChangeNotifier {
           }
         } catch (_) {}
         notifyListeners();
-        // Worker will confirm via client_device.json on next poll.
-        unawaited(Future.delayed(const Duration(seconds: 8), refreshWallet));
-        return {'success': true, 'transaction_id': txnId, 'via': 'e2_outbox'};
+        return {'success': true, 'transaction_id': txnId, 'via': 'chainz_rest'};
       }
 
       // Dual-network phase: on-chain spend + indexer.
@@ -1094,6 +1300,9 @@ class Wallet extends ChangeNotifier {
       await init();
       if (_deviceId == null) return null;
     }
+    debugPrint(
+      '💾 [tweaker-credit] adjustTokens entry: delta=$delta, deviceId=$_deviceId, baseUrl=${AppConfig.baseUrl}',
+    );
     try {
       final client = await MpesaClient.client;
       final res = await client.post(
@@ -1104,14 +1313,21 @@ class Wallet extends ChangeNotifier {
       if (res.statusCode == 200) {
         final result = jsonDecode(res.body);
         final txnId = result['transaction_id'];
+        debugPrint(
+          '💾 [tweaker-credit] adjustTokens OK: delta=$delta, txn_id=$txnId, body=${res.body}',
+        );
         await refreshWallet();
         return {'transaction_id': txnId};
       } else {
-        debugPrint("⚠️ Token adjust failed: ${res.body}");
+        debugPrint(
+          '⚠️ [tweaker-credit] Token adjust failed: status=${res.statusCode}, body=${res.body}',
+        );
         return null;
       }
     } catch (e) {
-      debugPrint("⚠️ Token adjust error: $e");
+      debugPrint(
+        '❌ [tweaker-credit] Token adjust error: $e, baseUrl=${AppConfig.baseUrl}',
+      );
       return null;
     }
   }
@@ -1122,11 +1338,11 @@ class Wallet extends ChangeNotifier {
     await prefs.setDouble("balance", _balance);
     await prefs.setStringList(
       "transactions",
-      _transactions.map((t) => jsonEncode(t.toJson())).toList(), // Use toJson here
+      _transactions
+          .map((t) => jsonEncode(t.toJson()))
+          .toList(), // Use toJson here
     );
   }
 
   Timer? _pollTimer;
-
-
 }

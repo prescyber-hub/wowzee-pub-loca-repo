@@ -39,6 +39,25 @@ class PosterCache {
   /// outside cost several wrong theories.
   static final List<Map<String, String>> failures = <Map<String, String>>[];
 
+  /// Local file if this URL (or its path without query) was downloaded earlier.
+  static Future<dynamic> fileForUrl(String url) async {
+    try {
+      final hit = await instance.getFileFromCache(url);
+      if (hit != null) return hit.file;
+      final bare = url.split('?').first;
+      if (bare != url) {
+        final hit2 = await instance.getFileFromCache(bare);
+        if (hit2 != null) return hit2.file;
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  static Future<void> clear() async {
+    failures.clear();
+    await instance.emptyCache();
+  }
+
   static void noteFailure(String url, Object? error) {
     final e = error?.toString() ?? 'unknown';
     // One entry per URL; a card that rebuilds should not flood the list.

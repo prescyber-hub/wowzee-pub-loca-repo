@@ -30,7 +30,7 @@ if (hasReleaseKeystore) {
 }
 
 android {
-    namespace = "com.example.loca_v6"
+    namespace = "com.wowzee.loca"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -45,10 +45,16 @@ android {
 
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.example.loca_v6"
+        applicationId = "com.wowzee.loca"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
-        minSdk = flutter.minSdkVersion
+        // P4 (2026-12-07): pin minSdk explicitly instead of inheriting
+        // flutter.minSdkVersion, which drifts with the Flutter toolchain.
+        // API 24+ lets us drop V1 (JAR) signing — the Janus tampering scheme —
+        // and rely on V2/V3, which modern devices verify strictly. This drops
+        // API 21–23 support; the app already targets API 33+ (POST_NOTIFICATIONS,
+        // FOREGROUND_SERVICE_DATA_SYNC), so that floor is consistent.
+        minSdk = 24
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
@@ -65,8 +71,9 @@ android {
                 keyPassword = keystoreProperties["keyPassword"] as String
                 storeFile = rootProject.file(keystoreProperties["storeFile"] as String)
                 storePassword = keystoreProperties["storePassword"] as String
-                enableV1Signing = true
+                enableV1Signing = false
                 enableV2Signing = true
+                enableV3Signing = true
             }
         }
     }

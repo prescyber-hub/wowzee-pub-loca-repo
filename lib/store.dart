@@ -7,7 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart'; // Ensure this import
 import 'package:http/http.dart' as http;
 import 'dart:convert';
-import 'config/app_config.dart';  // Ensure AppConfig is imported
+import 'config/app_config.dart'; // Ensure AppConfig is imported
 import '../models/mpesa_receipt.dart';
 
 /// ==================== DATABASE PROVIDER ====================
@@ -21,10 +21,10 @@ class DatabaseProvider {
 
   Future<Database> get database async {
     if (_db != null) return _db!;
-    
+
     try {
       String dbPath;
-      
+
       if (Platform.isAndroid) {
         // Use app-specific directory for production
         final Directory appDir = await getApplicationDocumentsDirectory();
@@ -33,23 +33,23 @@ class DatabaseProvider {
         final String databasesPath = await getDatabasesPath();
         dbPath = join(databasesPath, 'loca_v6.db');
       }
-      
+
       // Ensure directory exists
       final Directory dir = Directory(dirname(dbPath));
       if (!await dir.exists()) {
         await dir.create(recursive: true);
         debugPrint('📂 Created database directory: ${dir.path}');
       }
-      
+
       debugPrint('📂 Database path: $dbPath');
-      
-  _db = await openDatabase(
-          dbPath,
-          version: 10,
-          onCreate: _createTables,
-          onUpgrade: _upgradeTables,
-        );
-      
+
+      _db = await openDatabase(
+        dbPath,
+        version: 10,
+        onCreate: _createTables,
+        onUpgrade: _upgradeTables,
+      );
+
       return _db!;
     } catch (e) {
       debugPrint('❌ Database initialization failed: $e');
@@ -66,7 +66,7 @@ class DatabaseProvider {
 
   Future<void> _createTables(Database db, int version) async {
     debugPrint('✅ Creating database tables...');
-    
+
     await db.execute('''
       CREATE TABLE client_device (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -75,7 +75,7 @@ class DatabaseProvider {
         tokens INTEGER DEFAULT 0
       )
     ''');
-    
+
     await db.execute('''
       CREATE TABLE payment (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -88,8 +88,8 @@ class DatabaseProvider {
         created_at TEXT DEFAULT CURRENT_TIMESTAMP
       )
     ''');
-    
- await db.execute('''
+
+    await db.execute('''
    CREATE TABLE transactions (
      id INTEGER PRIMARY KEY AUTOINCREMENT,
      client_device_id INTEGER,
@@ -102,7 +102,7 @@ class DatabaseProvider {
      created_at TEXT DEFAULT CURRENT_TIMESTAMP
    )
  ''');
-    
+
     await db.execute('''
       CREATE TABLE clients (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -112,7 +112,7 @@ class DatabaseProvider {
         created_at TEXT DEFAULT CURRENT_TIMESTAMP
       )
     ''');
-    
+
     await db.execute('''
       CREATE TABLE mpesa_receipts (
         id TEXT PRIMARY KEY,
@@ -197,14 +197,21 @@ class DatabaseProvider {
       )
     ''');
 
-    debugPrint('✅ All database tables created successfully (including auth artifact tables + downloads + purchase_media)');
+    debugPrint(
+      '✅ All database tables created successfully (including auth artifact tables + downloads + purchase_media)',
+    );
   }
 
-  Future<void> _upgradeTables(Database db, int oldVersion, int newVersion) async {
-
+  Future<void> _upgradeTables(
+    Database db,
+    int oldVersion,
+    int newVersion,
+  ) async {
     if (oldVersion < 10) {
       try {
-        await db.execute('ALTER TABLE downloads ADD COLUMN total_bytes INTEGER');
+        await db.execute(
+          'ALTER TABLE downloads ADD COLUMN total_bytes INTEGER',
+        );
         print('✅ Upgraded downloads with total_bytes');
       } catch (e) {
         print('downloads total_bytes column: $e');
@@ -247,7 +254,9 @@ class DatabaseProvider {
     }
     if (oldVersion < 5) {
       await db.execute('ALTER TABLE transactions ADD COLUMN category TEXT');
-      print('✅ Upgraded database to include category column in transactions table');
+      print(
+        '✅ Upgraded database to include category column in transactions table',
+      );
     }
     if (oldVersion < 6) {
       await db.execute('''
@@ -265,7 +274,9 @@ class DatabaseProvider {
           updated_at TEXT DEFAULT CURRENT_TIMESTAMP
         )
       ''');
-      print('✅ Upgraded database to include downloads table (torrent_id/file_path/magnet_uri)');
+      print(
+        '✅ Upgraded database to include downloads table (torrent_id/file_path/magnet_uri)',
+      );
     }
     if (oldVersion < 7) {
       await db.execute('''
@@ -274,12 +285,18 @@ class DatabaseProvider {
           image_url TEXT
         )
       ''');
-      print('✅ Upgraded database to include purchase_media table (item thumbnails for the wallet list)');
+      print(
+        '✅ Upgraded database to include purchase_media table (item thumbnails for the wallet list)',
+      );
     }
     if (oldVersion < 9) {
       try {
-        await db.execute('ALTER TABLE transactions ADD COLUMN fee REAL DEFAULT 0');
-        print('✅ Upgraded database to include fee column in transactions table');
+        await db.execute(
+          'ALTER TABLE transactions ADD COLUMN fee REAL DEFAULT 0',
+        );
+        print(
+          '✅ Upgraded database to include fee column in transactions table',
+        );
       } catch (e) {
         print('ℹ️ Fee column already exists or could not be added: $e');
       }
@@ -308,18 +325,18 @@ class ClientDevice {
   });
 
   Map<String, dynamic> toMap() => {
-        'id': id,
-        'device_id': deviceId,
-        'wallet_id': walletId,
-        'tokens': tokens,
-      };
+    'id': id,
+    'device_id': deviceId,
+    'wallet_id': walletId,
+    'tokens': tokens,
+  };
 
   static ClientDevice fromMap(Map<String, dynamic> map) => ClientDevice(
-        id: map['id'],
-        deviceId: map['device_id'],
-        walletId: map['wallet_id'],
-        tokens: map['tokens'],
-      );
+    id: map['id'],
+    deviceId: map['device_id'],
+    walletId: map['wallet_id'],
+    tokens: map['tokens'],
+  );
 }
 
 class Payment {
@@ -344,26 +361,26 @@ class Payment {
   });
 
   Map<String, dynamic> toMap() => {
-        'id': id,
-        'client_device_id': clientDeviceId,
-        'amount_paid': amountPaid,
-        'tokens_received': tokensReceived,
-        'transaction_id': transactionId,
-        'status': status,
-        'reference_message': referenceMessage,
-        'created_at': createdAt,
-      };
+    'id': id,
+    'client_device_id': clientDeviceId,
+    'amount_paid': amountPaid,
+    'tokens_received': tokensReceived,
+    'transaction_id': transactionId,
+    'status': status,
+    'reference_message': referenceMessage,
+    'created_at': createdAt,
+  };
 
   static Payment fromMap(Map<String, dynamic> map) => Payment(
-        id: map['id'],
-        clientDeviceId: map['client_device_id'],
-        amountPaid: map['amount_paid'],
-        tokensReceived: map['tokens_received'],
-        transactionId: map['transaction_id'],
-        status: map['status'],
-        referenceMessage: map['reference_message'],
-        createdAt: map['created_at'],
-      );
+    id: map['id'],
+    clientDeviceId: map['client_device_id'],
+    amountPaid: map['amount_paid'],
+    tokensReceived: map['tokens_received'],
+    transactionId: map['transaction_id'],
+    status: map['status'],
+    referenceMessage: map['reference_message'],
+    createdAt: map['created_at'],
+  );
 }
 
 class Tx {
@@ -390,39 +407,39 @@ class Tx {
   });
 
   Map<String, dynamic> toMap() => {
-        'id': id,
-        'client_device_id': clientDeviceId,
-        'type': type,
-        'amount': amount,
-        'fee': fee,
-        'transaction_id': transactionId,
-        'item': item, // Map the item field
-        'category': category,
-        'created_at': createdAt,
-      };
+    'id': id,
+    'client_device_id': clientDeviceId,
+    'type': type,
+    'amount': amount,
+    'fee': fee,
+    'transaction_id': transactionId,
+    'item': item, // Map the item field
+    'category': category,
+    'created_at': createdAt,
+  };
 
   static Tx fromMap(Map<String, dynamic> map) => Tx(
-        id: map['id'],
-        clientDeviceId: map['client_device_id'],
-        type: map['type'],
-        amount: map['amount'],
-        fee: (map['fee'] as num?)?.toDouble() ?? 0.0,
-        transactionId: map['transaction_id'],
-        item: map['item'], // Map the item field
-        category: map['category'],
-        createdAt: map['created_at'],
-      );
+    id: map['id'],
+    clientDeviceId: map['client_device_id'],
+    type: map['type'],
+    amount: map['amount'],
+    fee: (map['fee'] as num?)?.toDouble() ?? 0.0,
+    transactionId: map['transaction_id'],
+    item: map['item'], // Map the item field
+    category: map['category'],
+    createdAt: map['created_at'],
+  );
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'client_device_id': clientDeviceId,
-        'type': type,
-        'amount': amount,
-        'transaction_id': transactionId,
-        'item': item, // Include the item field
-        'category': category,
-        'created_at': createdAt,
-      };
+    'id': id,
+    'client_device_id': clientDeviceId,
+    'type': type,
+    'amount': amount,
+    'transaction_id': transactionId,
+    'item': item, // Include the item field
+    'category': category,
+    'created_at': createdAt,
+  };
 }
 
 class Client {
@@ -441,20 +458,20 @@ class Client {
   });
 
   Map<String, dynamic> toMap() => {
-        'id': id,
-        'type': type,
-        'device_id': deviceId,
-        'metadata': metadata,
-        'created_at': createdAt,
-      };
+    'id': id,
+    'type': type,
+    'device_id': deviceId,
+    'metadata': metadata,
+    'created_at': createdAt,
+  };
 
   static Client fromMap(Map<String, dynamic> map) => Client(
-        id: map['id'],
-        type: map['type'],
-        deviceId: map['device_id'],
-        metadata: map['metadata'],
-        createdAt: map['created_at'],
-      );
+    id: map['id'],
+    type: map['type'],
+    deviceId: map['device_id'],
+    metadata: map['metadata'],
+    createdAt: map['created_at'],
+  );
 }
 
 /// Download lifecycle: notStarted -> downloading -> completed
@@ -476,7 +493,8 @@ DownloadState downloadStateFromString(String? s) {
   }
 }
 
-String downloadStateToString(DownloadState s) => s.toString().split('.').last == 'notStarted'
+String downloadStateToString(DownloadState s) =>
+    s.toString().split('.').last == 'notStarted'
     ? 'not_started'
     : s.toString().split('.').last;
 
@@ -517,49 +535,49 @@ class DownloadRecord {
     int? totalBytes,
     String? error,
   }) => DownloadRecord(
-        id: id,
-        episodeId: episodeId,
-        itemName: itemName,
-        transactionId: transactionId,
-        magnetUri: magnetUri,
-        torrentId: torrentId ?? this.torrentId,
-        filePath: filePath ?? this.filePath,
-        state: state ?? this.state,
-        progress: progress ?? this.progress,
-        totalBytes: totalBytes ?? this.totalBytes,
-        error: error,
-        updatedAt: DateTime.now().toIso8601String(),
-      );
+    id: id,
+    episodeId: episodeId,
+    itemName: itemName,
+    transactionId: transactionId,
+    magnetUri: magnetUri,
+    torrentId: torrentId ?? this.torrentId,
+    filePath: filePath ?? this.filePath,
+    state: state ?? this.state,
+    progress: progress ?? this.progress,
+    totalBytes: totalBytes ?? this.totalBytes,
+    error: error,
+    updatedAt: DateTime.now().toIso8601String(),
+  );
 
   Map<String, dynamic> toMap() => {
-        'id': id,
-        'episode_id': episodeId,
-        'item_name': itemName,
-        'transaction_id': transactionId,
-        'magnet_uri': magnetUri,
-        'torrent_id': torrentId,
-        'file_path': filePath,
-        'state': downloadStateToString(state),
-        'progress': progress,
-        'total_bytes': totalBytes,
-        'error': error,
-        'updated_at': updatedAt ?? DateTime.now().toIso8601String(),
-      };
+    'id': id,
+    'episode_id': episodeId,
+    'item_name': itemName,
+    'transaction_id': transactionId,
+    'magnet_uri': magnetUri,
+    'torrent_id': torrentId,
+    'file_path': filePath,
+    'state': downloadStateToString(state),
+    'progress': progress,
+    'total_bytes': totalBytes,
+    'error': error,
+    'updated_at': updatedAt ?? DateTime.now().toIso8601String(),
+  };
 
   static DownloadRecord fromMap(Map<String, dynamic> map) => DownloadRecord(
-        id: map['id'] as int?,
-        episodeId: map['episode_id'] as String,
-        itemName: map['item_name'] as String? ?? '',
-        transactionId: map['transaction_id'] as String?,
-        magnetUri: map['magnet_uri'] as String? ?? '',
-        torrentId: map['torrent_id'] as int?,
-        filePath: map['file_path'] as String?,
-        state: downloadStateFromString(map['state'] as String?),
-        progress: (map['progress'] as num?)?.toDouble() ?? 0.0,
-        totalBytes: (map['total_bytes'] as num?)?.toInt(),
-        error: map['error'] as String?,
-        updatedAt: map['updated_at'] as String?,
-      );
+    id: map['id'] as int?,
+    episodeId: map['episode_id'] as String,
+    itemName: map['item_name'] as String? ?? '',
+    transactionId: map['transaction_id'] as String?,
+    magnetUri: map['magnet_uri'] as String? ?? '',
+    torrentId: map['torrent_id'] as int?,
+    filePath: map['file_path'] as String?,
+    state: downloadStateFromString(map['state'] as String?),
+    progress: (map['progress'] as num?)?.toDouble() ?? 0.0,
+    totalBytes: (map['total_bytes'] as num?)?.toInt(),
+    error: map['error'] as String?,
+    updatedAt: map['updated_at'] as String?,
+  );
 }
 
 /// ==================== DOWNLOADS HELPERS (torrent connect/monitor/persist) ====================
@@ -578,7 +596,12 @@ Future<DownloadRecord> upsertDownload(DownloadRecord record) async {
 
 Future<DownloadRecord?> getDownloadByEpisodeId(String episodeId) async {
   final db = await DatabaseProvider().database;
-  final rows = await db.query('downloads', where: 'episode_id = ?', whereArgs: [episodeId], limit: 1);
+  final rows = await db.query(
+    'downloads',
+    where: 'episode_id = ?',
+    whereArgs: [episodeId],
+    limit: 1,
+  );
   return rows.isNotEmpty ? DownloadRecord.fromMap(rows.first) : null;
 }
 
@@ -586,7 +609,12 @@ Future<DownloadRecord?> getDownloadByEpisodeId(String episodeId) async {
 /// screens like Page3's transaction list need to look downloads up that way.
 Future<DownloadRecord?> getDownloadByTransactionId(String transactionId) async {
   final db = await DatabaseProvider().database;
-  final rows = await db.query('downloads', where: 'transaction_id = ?', whereArgs: [transactionId], limit: 1);
+  final rows = await db.query(
+    'downloads',
+    where: 'transaction_id = ?',
+    whereArgs: [transactionId],
+    limit: 1,
+  );
   return rows.isNotEmpty ? DownloadRecord.fromMap(rows.first) : null;
 }
 
@@ -600,10 +628,13 @@ Future<List<DownloadRecord>> getAllDownloads() async {
 /// service can attempt to reconnect to the torrent engine on next launch.
 Future<List<DownloadRecord>> getInFlightDownloads() async {
   final db = await DatabaseProvider().database;
-  final rows = await db.query('downloads', where: 'state = ?', whereArgs: ['downloading']);
+  final rows = await db.query(
+    'downloads',
+    where: 'state = ?',
+    whereArgs: ['downloading'],
+  );
   return rows.map((e) => DownloadRecord.fromMap(e)).toList();
 }
-
 
 /// Finds a downloads row whose magnet URI carries this info-hash, if any.
 /// The info-hash is a stable substring of the stored magnet_uri regardless
@@ -664,15 +695,16 @@ Future<DownloadRecord?> getDownloadByTorrentId(int torrentId) async {
 Future<void> savePurchaseImage(String? transactionId, String? imageUrl) async {
   if (transactionId == null || imageUrl == null || imageUrl.isEmpty) return;
   final db = await DatabaseProvider().database;
-  await db.insert(
-    'purchase_media',
-    {'transaction_id': transactionId, 'image_url': imageUrl},
-    conflictAlgorithm: ConflictAlgorithm.replace,
-  );
+  await db.insert('purchase_media', {
+    'transaction_id': transactionId,
+    'image_url': imageUrl,
+  }, conflictAlgorithm: ConflictAlgorithm.replace);
 }
 
 /// Batch lookup so the wallet list does one query instead of one per row.
-Future<Map<String, String>> getPurchaseImagesForTransactionIds(List<String> transactionIds) async {
+Future<Map<String, String>> getPurchaseImagesForTransactionIds(
+  List<String> transactionIds,
+) async {
   if (transactionIds.isEmpty) return {};
   final db = await DatabaseProvider().database;
   final placeholders = List.filled(transactionIds.length, '?').join(',');
@@ -688,7 +720,6 @@ Future<Map<String, String>> getPurchaseImagesForTransactionIds(List<String> tran
   }
   return map;
 }
-
 
 /// ==================== UTILITY ====================
 class PaymentParser {
@@ -709,7 +740,9 @@ class PaymentParser {
         : null;
 
     // Date + Time: Handle "08/20 at 8:38 PM" (MM/DD at H:MM AM/PM)
-    final dateRegex = RegExp(r'on\s(\d{1,2}/\d{1,2})\s+at\s(\d{1,2}:\d{2}\s*[AP]M)');
+    final dateRegex = RegExp(
+      r'on\s(\d{1,2}/\d{1,2})\s+at\s(\d{1,2}:\d{2}\s*[AP]M)',
+    );
     final dateMatch = dateRegex.firstMatch(msg);
     if (dateMatch != null) {
       final date = dateMatch.group(1);
@@ -725,10 +758,6 @@ class PaymentParser {
 
 /// ==================== LOGGING HELPERS ====================
 
-
-
-
-
 /// ==================== CRUD HELPERS ====================
 
 Future<List<Map<String, dynamic>>> listDevices() async {
@@ -743,7 +772,10 @@ Future<List<Map<String, dynamic>>> listPayments() async {
 
 Future<List<Map<String, dynamic>>> listTransactions() async {
   final db = await DatabaseProvider().database;
-  return db.query("transactions", orderBy: "created_at DESC");
+  return db.query(
+    "transactions",
+    orderBy: "created_at DESC, id DESC",
+  );
 }
 
 Future<int> insertDevice(ClientDevice device) async {
@@ -766,7 +798,6 @@ Future<int> insertDevice(ClientDevice device) async {
 
 /// ==================== PAYMENT HELPERS (aligned with Flask API) ====================
 
-
 /// Verify a pending payment: reconcile, award tokens, update device + insert Tx
 Future<Map<String, dynamic>> verifyPaymentFull({
   required String transactionId,
@@ -788,7 +819,8 @@ Future<Map<String, dynamic>> verifyPaymentFull({
 
   final paymentId = payment.first['id'] as int;
   final clientDeviceId = payment.first['client_device_id'] as int;
-  final createdAt = payment.first['created_at'] as String?; // Extract created_at
+  final createdAt =
+      payment.first['created_at'] as String?; // Extract created_at
 
   // Award tokens and update payment status.
   // Was `(amountPaid * 1.2).toInt()`, which hardcoded the mint rate here
@@ -820,10 +852,7 @@ Future<Map<String, dynamic>> verifyPaymentFull({
   );
   await db.insert("transactions", transaction.toMap());
 
-  return {
-    "status": "verified",
-    "tokens_added": tokens,
-  };
+  return {"status": "verified", "tokens_added": tokens};
 }
 
 Future<int> insertTransaction(Tx tx) async {
@@ -834,45 +863,122 @@ Future<int> insertTransaction(Tx tx) async {
     throw Exception("Transaction ID cannot be null or empty");
   }
 
-  debugPrint('Debug: insertTransaction called with clientDeviceId=${tx.clientDeviceId}, type=${tx.type}, amount=${tx.amount}, txnId=${tx.transactionId}');
+  debugPrint(
+    'Debug: insertTransaction called with clientDeviceId=${tx.clientDeviceId}, type=${tx.type}, amount=${tx.amount}, txnId=${tx.transactionId}',
+  );
   try {
-    debugPrint('Debug: insertTransaction about to execute db.insert for txnId=${tx.transactionId}, tx map=${tx.toMap()}');
-    final result = await db.insert("transactions", tx.toMap(),
-        conflictAlgorithm: ConflictAlgorithm.replace);
-    debugPrint('Debug: insertTransaction db.insert returned id=$result for txnId=${tx.transactionId}');
+    debugPrint(
+      'Debug: insertTransaction about to execute db.insert for txnId=${tx.transactionId}, tx map=${tx.toMap()}',
+    );
+    final result = await db.insert(
+      "transactions",
+      tx.toMap(),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+    debugPrint(
+      'Debug: insertTransaction db.insert returned id=$result for txnId=${tx.transactionId}',
+    );
     debugPrint('✅ insertTransaction success: id=$result, map=${tx.toMap()}');
     return result;
   } catch (e) {
     debugPrint('❌ insertTransaction failed: $e');
-    debugPrint('Debug: insertTransaction error details: ${e.toString()}, tx=${tx.toMap()}, db state: ${db.isOpen ? "open" : "closed"}');
+    debugPrint(
+      'Debug: insertTransaction error details: ${e.toString()}, tx=${tx.toMap()}, db state: ${db.isOpen ? "open" : "closed"}',
+    );
     rethrow;
   }
 }
 
 /// ==================== QUERY HELPERS ====================
 
-
 Future<ClientDevice?> getDeviceByDeviceId(String deviceId) async {
   final db = await DatabaseProvider().database;
-  final rows =
-      await db.query("client_device", where: "device_id = ?", whereArgs: [deviceId]);
+  final rows = await db.query(
+    "client_device",
+    where: "device_id = ?",
+    whereArgs: [deviceId],
+  );
   return rows.isNotEmpty ? ClientDevice.fromMap(rows.first) : null;
 }
 
 Future<List<Tx>> getTransactionsForDevice(int clientDeviceId) async {
   final db = await DatabaseProvider().database;
-  debugPrint('Debug: getTransactionsForDevice query for clientDeviceId=$clientDeviceId');
-  final rows = await db.query("transactions",
-      where: "client_device_id = ?", whereArgs: [clientDeviceId], orderBy: "created_at DESC");
+  debugPrint(
+    'Debug: getTransactionsForDevice query for clientDeviceId=$clientDeviceId',
+  );
+  final rows = await db.query(
+    "transactions",
+    where: "client_device_id = ?",
+    whereArgs: [clientDeviceId],
+    orderBy: "created_at DESC, id DESC",
+  );
   final txns = rows.map((e) => Tx.fromMap(e)).toList();
-  debugPrint('Debug: getTransactionsForDevice returned ${txns.length} txns: types=[${txns.map((t) => t.type).toList()}]');
+  debugPrint(
+    'Debug: getTransactionsForDevice returned ${txns.length} txns: types=[${txns.map((t) => t.type).toList()}]',
+  );
   return txns;
+}
+
+Future<void> syncBackendTransactions(
+  List<dynamic> transactions,
+  int clientDeviceId,
+) async {
+  final pending = <Tx>[];
+  for (final raw in transactions) {
+    final data = Map<String, dynamic>.from(raw as Map);
+    final transactionId = data['transaction_id']?.toString();
+    if (transactionId == null || transactionId.isEmpty) continue;
+    pending.add(
+      Tx(
+        clientDeviceId: clientDeviceId,
+        type: data['type'] ?? 'unknown',
+        amount: (data['amount'] as num?)?.toDouble() ?? 0,
+        transactionId: transactionId,
+        item: data['item']?.toString(),
+        category: data['category']?.toString(),
+        createdAt: data['created_at']?.toString(),
+      ),
+    );
+  }
+  if (pending.isEmpty) return;
+
+  final db = await DatabaseProvider().database;
+  await db.transaction((txn) async {
+    final existingIds = <String>{};
+    final ids = pending.map((tx) => tx.transactionId!).toSet().toList();
+    for (var start = 0; start < ids.length; start += 500) {
+      final chunk = ids.skip(start).take(500).toList();
+      final rows = await txn.query(
+        'transactions',
+        columns: ['transaction_id'],
+        where:
+            'client_device_id = ? AND transaction_id IN (${List.filled(chunk.length, '?').join(',')})',
+        whereArgs: [clientDeviceId, ...chunk],
+      );
+      existingIds.addAll(rows.map((row) => row['transaction_id'].toString()));
+    }
+
+    final batch = txn.batch();
+    final insertedIds = <String>{};
+    for (final transaction in pending) {
+      final transactionId = transaction.transactionId!;
+      if (!existingIds.contains(transactionId) &&
+          insertedIds.add(transactionId)) {
+        batch.insert('transactions', transaction.toMap());
+      }
+    }
+    await batch.commit(noResult: true);
+  });
 }
 
 Future<List<Payment>> getPaymentsForDevice(int clientDeviceId) async {
   final db = await DatabaseProvider().database;
-  final rows = await db.query("payment",
-      where: "client_device_id = ?", whereArgs: [clientDeviceId], orderBy: "created_at DESC");
+  final rows = await db.query(
+    "payment",
+    where: "client_device_id = ?",
+    whereArgs: [clientDeviceId],
+    orderBy: "created_at DESC",
+  );
   return rows.map((e) => Payment.fromMap(e)).toList();
 }
 
@@ -895,9 +1001,7 @@ Future<int> updateDeviceTokens(String deviceId, int delta) async {
   );
 }
 
-
 /// ==================== DELETE HELPERS ====================
-
 
 /// Reset device state: delete client_device row and related transactions/payments
 Future<void> resetDevice(String deviceId) async {
@@ -909,38 +1013,58 @@ Future<void> resetDevice(String deviceId) async {
   }
 
   // Delete related mpesa_receipts
-  await db.delete('mpesa_receipts', where: 'client_device_id = ?', whereArgs: [device.id]);
+  await db.delete(
+    'mpesa_receipts',
+    where: 'client_device_id = ?',
+    whereArgs: [device.id],
+  );
 
   // Delete related transactions
-  await db.delete('transactions', where: 'client_device_id = ?', whereArgs: [device.id]);
+  await db.delete(
+    'transactions',
+    where: 'client_device_id = ?',
+    whereArgs: [device.id],
+  );
 
   // Delete related payments
-  await db.delete('payment', where: 'client_device_id = ?', whereArgs: [device.id]);
+  await db.delete(
+    'payment',
+    where: 'client_device_id = ?',
+    whereArgs: [device.id],
+  );
 
   // Delete the device row
-  await db.delete('client_device', where: 'device_id = ?', whereArgs: [deviceId]);
+  await db.delete(
+    'client_device',
+    where: 'device_id = ?',
+    whereArgs: [deviceId],
+  );
 
-  debugPrint('resetDevice: Cleared state for $deviceId (device.id=${device.id}, deleted mpesa_receipts/transactions/payments/device)');
+  debugPrint(
+    'resetDevice: Cleared state for $deviceId (device.id=${device.id}, deleted mpesa_receipts/transactions/payments/device)',
+  );
 }
-
-
 
 /// ==================== CENTRALIZED FETCHERS ====================
 
 /// Fetch device token balance from backend (no local caching)
 Future<int> getDeviceBalance(String deviceId) async {
   try {
-    final response = await http.get(
-      Uri.parse('${AppConfig.baseUrl}/device/info/$deviceId'),
-      headers: {'Content-Type': 'application/json'},
-    ).timeout(const Duration(seconds: 10));
+    final response = await http
+        .get(
+          Uri.parse('${AppConfig.baseUrl}/device/info/$deviceId'),
+          headers: {'Content-Type': 'application/json'},
+        )
+        .timeout(const Duration(seconds: 10));
     if (response.statusCode == 200) {
       final data = jsonDecode(response.body);
       final balance = data['tokens'] ?? 0;
       debugPrint('📊 Centralized balance fetch for $deviceId: $balance');
       return balance;
     } else {
-      debugPrint('⚠️ Failed to fetch balance for $deviceId: ${response.statusCode}');
+      debugPrint(
+        '⚠️ Failed to fetch balance for $deviceId: ${response.statusCode}',
+      );
       return 0;
     }
   } catch (e) {
@@ -952,42 +1076,30 @@ Future<int> getDeviceBalance(String deviceId) async {
 /// Fetch device transactions from backend and sync to local DB
 Future<List<Tx>> getDeviceTransactions(String deviceId) async {
   try {
-    final response = await http.get(
-      Uri.parse('${AppConfig.baseUrl}/device/transactions/$deviceId'),
-      headers: {'Content-Type': 'application/json'},
-    ).timeout(const Duration(seconds: 10));
+    final response = await http
+        .get(
+          Uri.parse(
+            '${AppConfig.baseUrl}/device/transactions/$deviceId',
+          ),
+          headers: {'Content-Type': 'application/json'},
+        )
+        .timeout(const Duration(seconds: 10));
     if (response.statusCode == 200) {
       final txnData = jsonDecode(response.body) as List;
       final localDevice = await getDeviceByDeviceId(deviceId);
       final clientDeviceId = localDevice?.id ?? 1;
-      final db = await DatabaseProvider().database;
-
-      // Sync to local DB (avoid duplicates)
-      for (final txnJson in txnData) {
-        final txnId = txnJson['transaction_id'];
-        if (txnId == null) continue;
-        final existing = await db.query('transactions', where: 'transaction_id = ?', whereArgs: [txnId]);
-        if (existing.isEmpty) {
-          final txn = Tx(
-            clientDeviceId: clientDeviceId,
-            type: txnJson['type'] ?? 'unknown',
-            amount: (txnJson['amount'] ?? 0).toDouble(),
-            transactionId: txnId,
-            item: txnJson['item'] ?? null,
-            category: txnJson['category'] ?? null,
-            createdAt: txnJson['created_at'],
-          );
-          await db.insert('transactions', txn.toMap());
-          debugPrint('Synced txn to local: $txnId');
-        }
-      }
+      await syncBackendTransactions(txnData, clientDeviceId);
 
       // Return backend data as List<Tx>
       final transactions = txnData.map((e) => Tx.fromMap(e)).toList();
-      debugPrint('📊 Centralized transactions fetch for $deviceId: ${transactions.length} items');
+      debugPrint(
+        '📊 Centralized transactions fetch for $deviceId: ${transactions.length} items',
+      );
       return transactions;
     } else {
-      debugPrint('⚠️ Failed to fetch transactions for $deviceId: ${response.statusCode}');
+      debugPrint(
+        '⚠️ Failed to fetch transactions for $deviceId: ${response.statusCode}',
+      );
       // Fallback to local
       final localDevice = await getDeviceByDeviceId(deviceId);
       if (localDevice != null) {

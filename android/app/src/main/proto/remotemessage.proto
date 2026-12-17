@@ -5,7 +5,7 @@ syntax = "proto3";
 package remote;
 
 // Added for the Kotlin port (upstream file is otherwise verbatim):
-option java_package = "com.loca_v6.tvremote.proto";
+option java_package = "com.wowzee.loca.tvremote.proto";
 option java_outer_classname = "RemoteProto";
 
 message RemoteAppLinkLaunchRequest {

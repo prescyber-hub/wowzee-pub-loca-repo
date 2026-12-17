@@ -1,5 +1,4 @@
 import 'services/chain_client.dart';
-import 'services/e2_availability_service.dart';
 import 'dart:io';
 import 'dart:async';
 import 'package:flutter/material.dart';
@@ -93,7 +92,7 @@ class _Layer2PageState extends State<Layer2Page> {
 
   // Entertainment cover images fetched from backend
   final Map<String, String?> _coverUrls = {};
-  bool _isFetchingCover = false;
+  final Set<String> _coverRequestsInFlight = {};
 
   @override
   void initState() {
@@ -104,13 +103,62 @@ class _Layer2PageState extends State<Layer2Page> {
 
   void _fetchCurrentCover() {
     if (widget.category == 'entertainment') {
-      _fetchLatestCover(widget.services[_currentIndex]);
+      final services = widget.services.where(
+        (service) =>
+            service.toLowerCase().contains('movies') ||
+            service.toLowerCase().contains('tv'),
+      );
+      for (final service in services) {
+        _fetchLatestCover(service);
+      }
     }
   }
 
+  Map<String, dynamic>? _latestCategoryItem(List<Map<String, dynamic>> items) {
+    DateTime? recency(Map<String, dynamic> item) {
+      for (final key in const [
+        'updated_at',
+        'updatedAt',
+        'produced_at',
+        'producedAt',
+        'created_at',
+        'createdAt',
+      ]) {
+        final value = item[key];
+        if (value == null) continue;
+        final parsed = DateTime.tryParse(value.toString());
+        if (parsed != null) return parsed;
+      }
+      return null;
+    }
+
+    int numericId(Map<String, dynamic> item) {
+      return int.tryParse(item['id']?.toString() ?? '') ?? 0;
+    }
+
+    if (items.isEmpty) return null;
+    final sorted = List<Map<String, dynamic>>.of(items);
+    sorted.sort((a, b) {
+      final aTime = recency(a);
+      final bTime = recency(b);
+      if (aTime == null && bTime == null) {
+        return numericId(b).compareTo(numericId(a));
+      }
+      if (aTime == null) return 1;
+      if (bTime == null) return -1;
+      final byTime = bTime.compareTo(aTime);
+      if (byTime != 0) return byTime;
+      return numericId(b).compareTo(numericId(a));
+    });
+    return sorted.first;
+  }
+
   Future<void> _fetchLatestCover(String serviceType) async {
-    if (_isFetchingCover) return;
-    if (_coverUrls.containsKey(serviceType) && _coverUrls[serviceType] != null) return;
+    if (_coverUrls.containsKey(serviceType) &&
+        _coverUrls[serviceType] != null) {
+      return;
+    }
+    if (_coverRequestsInFlight.contains(serviceType)) return;
 
     String categoryFilter;
     if (serviceType.toLowerCase().contains('movies')) {
@@ -121,45 +169,30 @@ class _Layer2PageState extends State<Layer2Page> {
       return;
     }
 
-    _isFetchingCover = true;
+    _coverRequestsInFlight.add(serviceType);
     try {
-      // Prefer Supabase public catalog (same path as L3 listings).
-      String? imageUrl;
-      if (AppConfig.e2AvailabilityEnabled) {
-        final rows =
-            await E2AvailabilityService.instance.fetchCategoryItems(categoryFilter);
-        if (rows.isNotEmpty) {
-          final first = rows.first;
-          imageUrl = AppConfig.normalizeImageUrl(
+      final uri = Uri.parse(
+        '${AppConfig.baseUrl}/items?category=$categoryFilter&page=0&limit=1',
+      );
+      final response = await http
+          .get(uri, headers: AppConfig.defaultHeaders)
+          .timeout(const Duration(seconds: 10));
+      if (response.statusCode == 200) {
+        final decoded = jsonDecode(response.body);
+        if (decoded is List && decoded.isNotEmpty) {
+          final first = Map<String, dynamic>.from(decoded.first as Map);
+          final imageUrl = AppConfig.normalizeImageUrl(
             first['image_url']?.toString() ?? first['image']?.toString(),
           );
-        }
-      }
-      // Fallback: chainz2 HTTP items API
-      if (imageUrl == null || imageUrl.isEmpty) {
-        final uri =
-            Uri.parse('${AppConfig.baseUrl}/items?category=$categoryFilter');
-        final response = await http
-            .get(uri, headers: {'Content-Type': 'application/json'})
-            .timeout(const Duration(seconds: 10));
-        if (response.statusCode == 200) {
-          final List<dynamic> data =
-              jsonDecode(response.body) as List<dynamic>;
-          if (data.isNotEmpty) {
-            final first = data.first as Map;
-            imageUrl = AppConfig.normalizeImageUrl(
-              first['image_url']?.toString() ?? first['image']?.toString(),
-            );
+          if (imageUrl != null && imageUrl.isNotEmpty && mounted) {
+            setState(() => _coverUrls[serviceType] = imageUrl);
           }
         }
-      }
-      if (imageUrl != null && imageUrl.isNotEmpty && mounted) {
-        setState(() => _coverUrls[serviceType] = imageUrl);
       }
     } catch (e) {
       debugPrint('[L2] Error fetching cover for $serviceType: $e');
     } finally {
-      _isFetchingCover = false;
+      _coverRequestsInFlight.remove(serviceType);
     }
   }
 
@@ -227,7 +260,9 @@ class _Layer2PageState extends State<Layer2Page> {
             fit: BoxFit.cover,
             placeholder: (context, url) => Container(
               color: Colors.grey.shade100,
-              child: const Center(child: CircularProgressIndicator(strokeWidth: 2)),
+              child: const Center(
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
             ),
             errorWidget: (context, url, error) => Center(
               child: Text(
@@ -286,11 +321,14 @@ class _Layer2PageState extends State<Layer2Page> {
       final activationManager = ActivationManager();
       final storedLocation = activationManager.getLocation('Delivery');
 
-      if (storedLocation != null && storedLocation['lat'] != null && storedLocation['lon'] != null) {
+      if (storedLocation != null &&
+          storedLocation['lat'] != null &&
+          storedLocation['lon'] != null) {
         final lat = storedLocation['lat'] as double;
         final lon = storedLocation['lon'] as double;
         setState(() {
-          _locationDisplayText = 'Lat: ${lat.toStringAsFixed(6)}, Lon: ${lon.toStringAsFixed(6)}';
+          _locationDisplayText =
+              'Lat: ${lat.toStringAsFixed(6)}, Lon: ${lon.toStringAsFixed(6)}';
         });
         debugPrint('📍 Loaded current location: $lat, $lon');
       } else {
@@ -307,10 +345,8 @@ class _Layer2PageState extends State<Layer2Page> {
     }
   }
 
-
   // MVP: 3-press Display Bot logic for sender side (entertainment)
   int _displayPressCount = 0;
-
 
   @override
   Widget build(BuildContext context) {
@@ -331,10 +367,10 @@ class _Layer2PageState extends State<Layer2Page> {
               final activationManager = ActivationManager();
               final storedLocation = activationManager.getLocation('Delivery');
               return storedLocation != null &&
-                     storedLocation['lat'] != null &&
-                     storedLocation['lon'] != null &&
-                     storedLocation['lat'] != 0.0 &&
-                     storedLocation['lon'] != 0.0;
+                  storedLocation['lat'] != null &&
+                  storedLocation['lon'] != null &&
+                  storedLocation['lat'] != 0.0 &&
+                  storedLocation['lon'] != 0.0;
             }
 
             // Build top button group - STREAMLINED (consistent 2-button layout for all categories)
@@ -343,7 +379,7 @@ class _Layer2PageState extends State<Layer2Page> {
               final actionLabel = widget.category == 'entertainment'
                   ? 'Display'
                   : (widget.category == 'public' ? 'Share' : 'Chain');
-              
+
               return Row(
                 children: [
                   Expanded(
@@ -369,23 +405,24 @@ class _Layer2PageState extends State<Layer2Page> {
                   Expanded(
                     flex: 4, // 80% - main action (Select/Chain/Display/Share)
                     child: ElevatedButton(
-                       onPressed: () {
-                         if (widget.category == 'entertainment') {
-                           // Hand off to the wallet's Streaming page (page 2)
-                           // and let its stateful button carry the stage --
-                           // Scan / Install app / Launch app -- rather than
-                           // duplicating that action here.
-                           Navigator.push(
-                             context,
-                             MaterialPageRoute(
-                               builder: (context) =>
-                                   const Page3(initialPage: 1),
-                             ),
-                           );
-                         } else if (widget.category == 'public') {
+                      onPressed: () {
+                        if (widget.category == 'entertainment') {
+                          // Hand off to the wallet's Streaming page (page 2)
+                          // and let its stateful button carry the stage --
+                          // Scan / Install app / Launch app -- rather than
+                          // duplicating that action here.
                           Navigator.push(
                             context,
-                            MaterialPageRoute(builder: (context) => const ShareHandler()),
+                            MaterialPageRoute(
+                              builder: (context) => const Page3(initialPage: 1),
+                            ),
+                          );
+                        } else if (widget.category == 'public') {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (context) => const ShareHandler(),
+                            ),
                           );
                         } else {
                           // private/default - Chain. SessionPage is retired;
@@ -421,7 +458,10 @@ class _Layer2PageState extends State<Layer2Page> {
               children: [
                 // Top button group replacing app bar
                 Container(
-                  margin: EdgeInsets.symmetric(horizontal: dynamicPadding, vertical: 8),
+                  margin: EdgeInsets.symmetric(
+                    horizontal: dynamicPadding,
+                    vertical: 8,
+                  ),
                   decoration: BoxDecoration(
                     border: Border.all(
                       color: orange.withOpacity(0.3),
@@ -448,7 +488,10 @@ class _Layer2PageState extends State<Layer2Page> {
                       // Service Title Display with location indicator (same as Layer 1)
                       Flexible(
                         child: Padding(
-                          padding: EdgeInsets.symmetric(horizontal: dynamicPadding, vertical: 4),
+                          padding: EdgeInsets.symmetric(
+                            horizontal: dynamicPadding,
+                            vertical: 4,
+                          ),
                           child: Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             crossAxisAlignment: CrossAxisAlignment.center,
@@ -463,7 +506,9 @@ class _Layer2PageState extends State<Layer2Page> {
                                       fit: BoxFit.scaleDown,
                                       child: Text(
                                         currentService,
-                                        style: Theme.of(context).textTheme.headlineMedium,
+                                        style: Theme.of(
+                                          context,
+                                        ).textTheme.headlineMedium,
                                       ),
                                     ),
                                     const SizedBox(height: 4),
@@ -473,19 +518,27 @@ class _Layer2PageState extends State<Layer2Page> {
                                         // Titles persist; subtitles are the
                                         // per-service quoted labels.
                                         switch (currentService) {
-                                          'Callback Services' => 'schedule and monitor with voice',
-                                          'Physical Services' => 'schedule and monitor with pings',
-                                          'Movies' || 'TV Shows' => 'rent and stream',
-                                          _ => currentService, // private 'Haze' keeps its name
+                                          'Callback Services' =>
+                                            'schedule and monitor with voice',
+                                          'Physical Services' =>
+                                            'schedule and monitor with pings',
+                                          'Movies' ||
+                                          'TV Shows' => 'rent and stream',
+                                          _ =>
+                                            currentService, // private 'Haze' keeps its name
                                         },
-                                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: Colors.black54),
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .bodyMedium
+                                            ?.copyWith(color: Colors.black54),
                                       ),
                                     ),
                                   ],
                                 ),
                               ),
                               // Right side: Location sensor indicator (glows when set)
-                              if (widget.category == 'private' || widget.category == 'public')
+                              if (widget.category == 'private' ||
+                                  widget.category == 'public')
                                 AnimatedContainer(
                                   duration: const Duration(milliseconds: 300),
                                   width: 36,
@@ -496,7 +549,9 @@ class _Layer2PageState extends State<Layer2Page> {
                                         ? orange.withOpacity(0.15)
                                         : Colors.grey.shade100,
                                     border: Border.all(
-                                      color: _locationDisplayText != null ? orange : Colors.grey.shade300,
+                                      color: _locationDisplayText != null
+                                          ? orange
+                                          : Colors.grey.shade300,
                                       width: 2,
                                     ),
                                     boxShadow: _locationDisplayText != null
@@ -511,7 +566,9 @@ class _Layer2PageState extends State<Layer2Page> {
                                   ),
                                   child: Icon(
                                     Icons.my_location,
-                                    color: _locationDisplayText != null ? orange : Colors.grey.shade400,
+                                    color: _locationDisplayText != null
+                                        ? orange
+                                        : Colors.grey.shade400,
                                     size: 18,
                                   ),
                                 ),
@@ -527,8 +584,10 @@ class _Layer2PageState extends State<Layer2Page> {
                           child: Column(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-Padding(
-                                padding: EdgeInsets.symmetric(horizontal: dynamicPadding),
+                              Padding(
+                                padding: EdgeInsets.symmetric(
+                                  horizontal: dynamicPadding,
+                                ),
                                 child: SizedBox(
                                   // Square image holder matching the current
                                   // content width (poster 2/3 ratio removed).
@@ -538,8 +597,13 @@ Padding(
                                     child: Container(
                                       decoration: BoxDecoration(
                                         color: Colors.white,
-                                        borderRadius: BorderRadius.circular(20.0),
-                                        border: Border.all(color: orange, width: 9.0),
+                                        borderRadius: BorderRadius.circular(
+                                          20.0,
+                                        ),
+                                        border: Border.all(
+                                          color: orange,
+                                          width: 9.0,
+                                        ),
                                         boxShadow: const [
                                           BoxShadow(
                                             blurRadius: 14,
@@ -549,7 +613,10 @@ Padding(
                                           ),
                                         ],
                                       ),
-                                      child: _buildCoverImage(currentService, orange),
+                                      child: _buildCoverImage(
+                                        currentService,
+                                        orange,
+                                      ),
                                     ),
                                   ),
                                 ),
@@ -564,7 +631,10 @@ Padding(
                       Flexible(
                         flex: 1,
                         child: Padding(
-                          padding: EdgeInsets.symmetric(horizontal: dynamicPadding, vertical: 8),
+                          padding: EdgeInsets.symmetric(
+                            horizontal: dynamicPadding,
+                            vertical: 8,
+                          ),
                           child: Container(
                             decoration: BoxDecoration(
                               border: Border.all(
@@ -576,7 +646,9 @@ Padding(
                             child: Container(
                               decoration: BoxDecoration(
                                 color: orange,
-                                borderRadius: BorderRadius.circular(10.5), // Match parent border radius minus border width
+                                borderRadius: BorderRadius.circular(
+                                  10.5,
+                                ), // Match parent border radius minus border width
                               ),
                               child: Row(
                                 children: [
@@ -588,29 +660,39 @@ Padding(
                                         style: ElevatedButton.styleFrom(
                                           backgroundColor: Colors.transparent,
                                           foregroundColor: Colors.white,
-                                          padding: const EdgeInsets.symmetric(vertical: 18.0),
+                                          padding: const EdgeInsets.symmetric(
+                                            vertical: 18.0,
+                                          ),
                                           shadowColor: Colors.transparent,
                                           elevation: 0,
                                         ),
-                                        child: const Icon(Icons.arrow_forward, color: Colors.white),
+                                        child: const Icon(
+                                          Icons.arrow_forward,
+                                          color: Colors.white,
+                                        ),
                                       ),
                                     ),
                                     Container(
                                       width: 3.0,
                                       height: 65.0,
                                       color: Colors.white.withOpacity(0.9),
-                                      margin: const EdgeInsets.symmetric(horizontal: 2.0),
+                                      margin: const EdgeInsets.symmetric(
+                                        horizontal: 2.0,
+                                      ),
                                     ),
                                     const SizedBox(width: 4.0),
                                   ],
                                   Expanded(
                                     flex: widget.services.length > 1 ? 4 : 1,
                                     child: ElevatedButton(
-                                      onPressed: () => _handleServiceSelect(_currentIndex),
+                                      onPressed: () =>
+                                          _handleServiceSelect(_currentIndex),
                                       style: ElevatedButton.styleFrom(
                                         backgroundColor: Colors.transparent,
                                         foregroundColor: Colors.white,
-                                        padding: const EdgeInsets.symmetric(vertical: 22.5),
+                                        padding: const EdgeInsets.symmetric(
+                                          vertical: 22.5,
+                                        ),
                                         shadowColor: Colors.transparent,
                                         elevation: 0,
                                       ),
@@ -665,6 +747,12 @@ class _Page1State extends State<Page1> with WidgetsBindingObserver {
   late Timer _pollTimer;
   final ConnectionService _connectionService = ConnectionService();
 
+  // Indicators — purely chainz3 REST (no idrive/supabase/storj):
+  //   green  = auth/health/wallet balances reachable
+  //   yellow = catalogues/transactions access reachable
+  bool _indicatorGreen = false;
+  bool _indicatorYellow = false;
+
   // Layer 1: Delivery Categories (Immediate Prototype)
   static const List<Map<String, dynamic>> _deliveryCategories = [
     // Private Delivery - X-products (Blue)
@@ -686,7 +774,8 @@ class _Page1State extends State<Page1> with WidgetsBindingObserver {
       'date': 'Real-time',
       'image': 'assets/images/wowzee_cover_square.png',
       'price': 'Variable',
-      'description': 'Public delivery services with multiple callback and physical options',
+      'description':
+          'Public delivery services with multiple callback and physical options',
       'category': 'public',
       'layer': 1,
       'subcategories': ['callback', 'physical'],
@@ -772,6 +861,9 @@ class _Page1State extends State<Page1> with WidgetsBindingObserver {
     Timer.periodic(const Duration(seconds: 3), (timer) {
       _loadSessionState();
     });
+
+    // Wire up dual-rail chainz3 REST indicators on the landing page.
+    if (mounted) unawaited(_refreshAuthIndicator());
   }
 
   @override
@@ -779,6 +871,7 @@ class _Page1State extends State<Page1> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     Wallet.instance.removeListener(_onWalletUpdate);
     _pollTimer.cancel();
+    _landIndicatorTimer?.cancel();
     _connectionService.stopMonitoring();
     super.dispose();
   }
@@ -787,13 +880,70 @@ class _Page1State extends State<Page1> with WidgetsBindingObserver {
     _loadFlags(); // Refresh flags if changed via payments
   }
 
+  // ── Dual-rail chainz3 REST indicators (landing) ─────────────────────
+  //   green  = auth/health/wallet balances reachable
+  //   yellow = catalogues/transactions access reachable
+  //   red/gray or any other combination = bad
+  Future<void> _refreshAuthIndicator() async {
+    try {
+      await AuthService.instance.ensureUserId();
+    } catch (_) {}
+    final deviceId = AuthService.instance.currentUserId;
+    Future<bool> respondsSuccessfully(String path) async {
+      try {
+        final response = await http
+            .get(
+              Uri.parse('${AppConfig.baseUrl}$path'),
+              headers: AppConfig.defaultHeaders,
+            )
+            .timeout(const Duration(seconds: 4));
+        return response.statusCode >= 200 && response.statusCode < 300;
+      } catch (_) {
+        return false;
+      }
+    }
+
+    final green =
+        deviceId.isNotEmpty &&
+        await respondsSuccessfully('/health') &&
+        await respondsSuccessfully('/api/flags/$deviceId') &&
+        await respondsSuccessfully('/device/info/$deviceId');
+
+    var catalogue = false;
+    if (deviceId.isNotEmpty) {
+      for (final path in <String>[
+        '/items?category=ent.movies&page=0&limit=1',
+        '/items?category=ent.tv_shows&page=0&limit=1',
+        '/items?category=pr.physical_plus&page=0&limit=1',
+      ]) {
+        if (await respondsSuccessfully(path)) {
+          catalogue = true;
+          break;
+        }
+      }
+    }
+    final transactions =
+        deviceId.isNotEmpty &&
+        await respondsSuccessfully('/device/transactions/$deviceId');
+    final yellow = catalogue && transactions;
+
+    if (!mounted) return;
+    setState(() {
+      _indicatorGreen = green;
+      _indicatorYellow = yellow;
+    });
+    debugPrint(
+      '📶 landing indicators chainz3='
+      '${green ? "green" : "red/gray"} store=${yellow ? "yellow" : "gray"} base=${AppConfig.baseUrl}',
+    );
+  }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed) return;
     unawaited(MicroServerHealth.instance.ensure());
     unawaited(Wallet.instance.refreshWallet());
   }
-
 
   Future<void> _loadFlags() async {
     try {
@@ -811,17 +961,18 @@ class _Page1State extends State<Page1> with WidgetsBindingObserver {
           });
         }
         await _saveFlags();
-        debugPrint('[_loadFlags] Local defaults applied: tweaked=$localTweaked, update=$localUpdate');
+        debugPrint(
+          '[_loadFlags] Local defaults applied: tweaked=$localTweaked, update=$localUpdate',
+        );
         return;
       }
 
       // Fetch from Chainz (backend/server.js) as source of truth
       final uri = Uri.parse('${AppConfig.baseUrl}/api/flags/$deviceId');
       debugPrint('[_loadFlags] Fetching from URI: $uri');
-      final response = await http.get(
-        uri,
-        headers: {'Content-Type': 'application/json'},
-      ).timeout(const Duration(seconds: 10));
+      final response = await http
+          .get(uri, headers: {'Content-Type': 'application/json'})
+          .timeout(const Duration(seconds: 10));
 
       debugPrint('[_loadFlags] HTTP response status: ${response.statusCode}');
       debugPrint('[_loadFlags] Response body: ${response.body}');
@@ -832,29 +983,36 @@ class _Page1State extends State<Page1> with WidgetsBindingObserver {
         var fetchedUpdate = data['app_update_available'] ?? false;
         var fetchedUpdateLink = data['update_link'] ?? '';
         final fetchedResetFlag = data['reset_flag'] ?? false;
-        debugPrint('[_loadFlags] Raw fetched from Chainz: tweaked=$fetchedTweaked, update=$fetchedUpdate, link=$fetchedUpdateLink, reset_flag=$fetchedResetFlag');
+        debugPrint(
+          '[_loadFlags] Raw fetched from Chainz: tweaked=$fetchedTweaked, update=$fetchedUpdate, link=$fetchedUpdateLink, reset_flag=$fetchedResetFlag',
+        );
 
         // Check for auto-reset if reset flag and perform true
         if (fetchedResetFlag) {
-          debugPrint('[_loadFlags] Reset flag detected! Initiating auto-reset for device: $deviceId');
+          debugPrint(
+            '[_loadFlags] Reset flag detected! Initiating auto-reset for device: $deviceId',
+          );
           await _performAutoReset(deviceId, prefs);
           // After reset, refetch flags to get updated state (reset_flag now false)
-          final resetResponse = await http.get(
-            uri,
-            headers: {'Content-Type': 'application/json'},
-          ).timeout(const Duration(seconds: 10));
+          final resetResponse = await http
+              .get(uri, headers: {'Content-Type': 'application/json'})
+              .timeout(const Duration(seconds: 10));
           if (resetResponse.statusCode == 200) {
             final resetData = jsonDecode(resetResponse.body);
             final updatedTweaked = resetData['account_tweaked'] ?? false;
             final updatedUpdate = resetData['app_update_available'] ?? false;
             final updatedUpdateLink = resetData['update_link'] ?? '';
             final updatedResetFlag = resetData['reset_flag'] ?? false;
-            debugPrint('[_loadFlags] Post-reset flags: tweaked=$updatedTweaked, update=$updatedUpdate, link=$updatedUpdateLink, reset_flag=$updatedResetFlag');
+            debugPrint(
+              '[_loadFlags] Post-reset flags: tweaked=$updatedTweaked, update=$updatedUpdate, link=$updatedUpdateLink, reset_flag=$updatedResetFlag',
+            );
             fetchedTweaked = updatedTweaked;
             fetchedUpdate = updatedUpdate;
             fetchedUpdateLink = updatedUpdateLink;
           } else {
-            debugPrint('[_loadFlags] Post-reset refetch failed, using previous data');
+            debugPrint(
+              '[_loadFlags] Post-reset refetch failed, using previous data',
+            );
           }
         }
 
@@ -870,7 +1028,9 @@ class _Page1State extends State<Page1> with WidgetsBindingObserver {
         final oldTweaked = accountTweaked;
         final oldUpdate = appUpdateAvailable;
         final oldUpdateLink = updateLink;
-        debugPrint('[_loadFlags] Old state: tweaked=$oldTweaked, update=$oldUpdate, link=$oldUpdateLink');
+        debugPrint(
+          '[_loadFlags] Old state: tweaked=$oldTweaked, update=$oldUpdate, link=$oldUpdateLink',
+        );
 
         // Update local prefs and state
         await prefs.setBool('account_tweaked', fetchedTweaked);
@@ -881,12 +1041,19 @@ class _Page1State extends State<Page1> with WidgetsBindingObserver {
           setState(() {
             accountTweaked = fetchedTweaked;
             appUpdateAvailable = fetchedUpdate;
-            updateLink = fetchedUpdateLink.isNotEmpty ? fetchedUpdateLink : null;
+            updateLink = fetchedUpdateLink.isNotEmpty
+                ? fetchedUpdateLink
+                : null;
           });
-          debugPrint('[_loadFlags] setState called with changes: tweaked=${fetchedTweaked != oldTweaked}, update=${fetchedUpdate != oldUpdate}');
+          debugPrint(
+            '[_loadFlags] setState called with changes: tweaked=${fetchedTweaked != oldTweaked}, update=${fetchedUpdate != oldUpdate}',
+          );
 
           // Show update dialog if new update available
-          if (fetchedUpdate && !oldUpdate && updateLink != null && !_updateDialogShown) {
+          if (fetchedUpdate &&
+              !oldUpdate &&
+              updateLink != null &&
+              !_updateDialogShown) {
             WidgetsBinding.instance.addPostFrameCallback((_) {
               _showUpdateDialog();
               _updateDialogShown = true;
@@ -895,9 +1062,13 @@ class _Page1State extends State<Page1> with WidgetsBindingObserver {
         } else {
           debugPrint('[_loadFlags] Widget not mounted, skipping setState');
         }
-        debugPrint('[_loadFlags] Flags updated in UI: tweaked=$accountTweaked, update=$appUpdateAvailable');
+        debugPrint(
+          '[_loadFlags] Flags updated in UI: tweaked=$accountTweaked, update=$appUpdateAvailable',
+        );
       } else {
-        debugPrint('[_loadFlags] Failed to fetch from Chainz: status=${response.statusCode}, body=${response.body}');
+        debugPrint(
+          '[_loadFlags] Failed to fetch from Chainz: status=${response.statusCode}, body=${response.body}',
+        );
         // Fallback to local
         final localTweaked = prefs.getBool('account_tweaked') ?? false;
         final localUpdate = prefs.getBool('app_update_available') ?? false;
@@ -909,7 +1080,9 @@ class _Page1State extends State<Page1> with WidgetsBindingObserver {
             updateLink = localUpdateLink.isNotEmpty ? localUpdateLink : null;
           });
         }
-        debugPrint('[_loadFlags] Fallback to local: tweaked=$localTweaked, update=$localUpdate');
+        debugPrint(
+          '[_loadFlags] Fallback to local: tweaked=$localTweaked, update=$localUpdate',
+        );
       }
     } catch (e) {
       debugPrint('[_loadFlags] Exception: $e');
@@ -925,33 +1098,52 @@ class _Page1State extends State<Page1> with WidgetsBindingObserver {
           updateLink = localUpdateLink.isNotEmpty ? localUpdateLink : null;
         });
       }
-      debugPrint('[_loadFlags] Fallback after exception: tweaked=$localTweaked, update=$localUpdate');
+      debugPrint(
+        '[_loadFlags] Fallback after exception: tweaked=$localTweaked, update=$localUpdate',
+      );
     }
   }
 
-  Future<void> _performAutoReset(String deviceId, SharedPreferences prefs) async {
+  Future<void> _performAutoReset(
+    String deviceId,
+    SharedPreferences prefs,
+  ) async {
     try {
       debugPrint('[_performAutoReset] Starting auto-reset for $deviceId');
-      
+
       // Call backend to reset device (sets tokens=0, reset_flag=1, clears transactions)
-      final resetUri = Uri.parse('${AppConfig.baseUrl}/admin/reset-device/$deviceId');
+      final resetUri = Uri.parse(
+        '${AppConfig.baseUrl}/admin/reset-device/$deviceId',
+      );
       debugPrint('[_performAutoReset] Calling backend reset: $resetUri');
       final resetResponse = await http.post(resetUri);
       if (resetResponse.statusCode == 200) {
         debugPrint('[_performAutoReset] Backend reset successful');
       } else {
-        debugPrint('[_performAutoReset] Backend reset failed: ${resetResponse.statusCode}');
+        debugPrint(
+          '[_performAutoReset] Backend reset failed: ${resetResponse.statusCode}',
+        );
       }
 
       // Reset local DB - clear transactions and payments
       final db = await DatabaseProvider().database;
       final localDevice = await getDeviceByDeviceId(deviceId);
       if (localDevice != null) {
-        await db.delete('transactions', where: 'client_device_id = ?', whereArgs: [localDevice.id!]);
-        await db.delete('payment', where: 'client_device_id = ?', whereArgs: [localDevice.id!]);
-        debugPrint('[_performAutoReset] Cleared local transactions and payments for device ${localDevice.id}');
+        await db.delete(
+          'transactions',
+          where: 'client_device_id = ?',
+          whereArgs: [localDevice.id!],
+        );
+        await db.delete(
+          'payment',
+          where: 'client_device_id = ?',
+          whereArgs: [localDevice.id!],
+        );
+        debugPrint(
+          '[_performAutoReset] Cleared local transactions and payments for device ${localDevice.id}',
+        );
       }
-      await resetDevice(deviceId);  // Keep local reset for consistency
+      await resetDevice(deviceId); // Keep local reset for consistency
       debugPrint('[_performAutoReset] Local DB reset completed');
 
       // Clear device-specific prefs
@@ -959,8 +1151,10 @@ class _Page1State extends State<Page1> with WidgetsBindingObserver {
       await prefs.remove('app_update_available');
       final stBalanceKey = 'st_balance_$deviceId';
       await prefs.remove(stBalanceKey);
-      await prefs.setDouble(stBalanceKey, 0.0);  // Force to 0 if needed
-      debugPrint('[_performAutoReset] Cleared prefs: account_tweaked, app_update_available, $stBalanceKey');
+      await prefs.setDouble(stBalanceKey, 0.0); // Force to 0 if needed
+      debugPrint(
+        '[_performAutoReset] Cleared prefs: account_tweaked, app_update_available, $stBalanceKey',
+      );
 
       // Reset activation states
       ActivationManager().resetAll();
@@ -979,16 +1173,20 @@ class _Page1State extends State<Page1> with WidgetsBindingObserver {
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Auto-reset completed: Cache cleared, balance reset to 0.')),
+          const SnackBar(
+            content: Text(
+              'Auto-reset completed: Cache cleared, balance reset to 0.',
+            ),
+          ),
         );
       }
       debugPrint('[_performAutoReset] Auto-reset completed successfully');
     } catch (e) {
       debugPrint('[_performAutoReset] Error during auto-reset: $e');
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Auto-reset error: $e')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Auto-reset error: $e')));
       }
     }
   }
@@ -998,15 +1196,18 @@ class _Page1State extends State<Page1> with WidgetsBindingObserver {
     await prefs.setBool('account_tweaked', accountTweaked);
     await prefs.setBool('app_update_available', appUpdateAvailable);
     await prefs.setString('update_link', updateLink ?? '');
-    debugPrint('Flags saved locally: tweaked=$accountTweaked, update=$appUpdateAvailable, link=${updateLink ?? 'null'}');
+    debugPrint(
+      'Flags saved locally: tweaked=$accountTweaked, update=$appUpdateAvailable, link=${updateLink ?? 'null'}',
+    );
   }
-
 
   void _nextOffer() {
     setState(() {
       _currentIndex = (_currentIndex + 1) % offers.length;
     });
-    debugPrint("📍 NAVIGATION: Moving from page1.dart, function _nextOffer() to page1.dart (same page, next category)");
+    debugPrint(
+      "📍 NAVIGATION: Moving from page1.dart, function _nextOffer() to page1.dart (same page, next category)",
+    );
   }
 
   Future<void> _loadSessionState() async {
@@ -1019,14 +1220,21 @@ class _Page1State extends State<Page1> with WidgetsBindingObserver {
           _sessionStateLoaded = true;
 
           // Reset current index if switching between pending and active states (different item counts)
-          final wasOnlySession = oldSessionState == 'pending' || oldSessionState == 'Ex';
-          final isOnlySession = _sessionState == 'pending' || _sessionState == 'Ex';
+          final wasOnlySession =
+              oldSessionState == 'pending' || oldSessionState == 'Ex';
+          final isOnlySession =
+              _sessionState == 'pending' || _sessionState == 'Ex';
           if (wasOnlySession != isOnlySession) {
-            _currentIndex = 0; // Reset to session item when switching between single/multi item views
-            debugPrint('[Session Flow] Reset current index to 0 due to item count change');
+            _currentIndex =
+                0; // Reset to session item when switching between single/multi item views
+            debugPrint(
+              '[Session Flow] Reset current index to 0 due to item count change',
+            );
           }
         });
-        debugPrint('[Session Flow] Session state updated from $oldSessionState to: $_sessionState');
+        debugPrint(
+          '[Session Flow] Session state updated from $oldSessionState to: $_sessionState',
+        );
       }
     } catch (e) {
       debugPrint('[Session Flow] Error loading session state: $e');
@@ -1039,13 +1247,14 @@ class _Page1State extends State<Page1> with WidgetsBindingObserver {
           // Reset current index if switching to pending state (only session item)
           if (oldSessionState != 'pending') {
             _currentIndex = 0;
-            debugPrint('[Session Flow] Reset current index to 0 for pending state');
+            debugPrint(
+              '[Session Flow] Reset current index to 0 for pending state',
+            );
           }
         });
       }
     }
   }
-
 
   void _handleSelect(int index) {
     final selectedOffer = offers[index];
@@ -1105,10 +1314,6 @@ class _Page1State extends State<Page1> with WidgetsBindingObserver {
     }
   }
 
-
-
-
-
   @override
   Widget build(BuildContext context) {
     final current = offers[_currentIndex];
@@ -1116,9 +1321,13 @@ class _Page1State extends State<Page1> with WidgetsBindingObserver {
     const orange = Color(0xFFEC5D10);
 
     // Debug: Print current session state and offers
-    debugPrint('[Page1 Build] Session state: $_sessionState, Offers count: ${offers.length}, Current index: $_currentIndex');
+    debugPrint(
+      '[Page1 Build] Session state: $_sessionState, Offers count: ${offers.length}, Current index: $_currentIndex',
+    );
     if (offers.isNotEmpty) {
-      debugPrint('[Page1 Build] Current offer: ${offers[_currentIndex]['title']} - ${offers[_currentIndex]['subtitle']}');
+      debugPrint(
+        '[Page1 Build] Current offer: ${offers[_currentIndex]['title']} - ${offers[_currentIndex]['subtitle']}',
+      );
     }
 
     return AnimatedBuilder(
@@ -1153,7 +1362,9 @@ class _Page1State extends State<Page1> with WidgetsBindingObserver {
               fit: BoxFit.scaleDown,
               child: Text(
                 "${Wallet.instance.balance.toStringAsFixed(Wallet.instance.balance == Wallet.instance.balance.roundToDouble() ? 0 : 1)} st",
-                style: AppTextStyles.statValue.copyWith(color: Colors.orangeAccent),
+                style: AppTextStyles.statValue.copyWith(
+                  color: Colors.orangeAccent,
+                ),
               ),
             ),
             // Right: wallet only. Share icon removed while the mobile flow
@@ -1184,8 +1395,11 @@ class _Page1State extends State<Page1> with WidgetsBindingObserver {
             child: LayoutBuilder(
               builder: (context, constraints) {
                 final screenWidth = constraints.maxWidth;
-                final dynamicPadding = screenWidth * 0.04; // 4% of screen width for padding
-                final imageSize = screenWidth * 0.8; // 80% of screen width for image container
+                final dynamicPadding =
+                    screenWidth * 0.04; // 4% of screen width for padding
+                final imageSize =
+                    screenWidth *
+                    0.8; // 80% of screen width for image container
                 return Column(
                   mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                   children: [
@@ -1193,7 +1407,10 @@ class _Page1State extends State<Page1> with WidgetsBindingObserver {
                     // Top section with heading + subtitle
                     Flexible(
                       child: Padding(
-                        padding: EdgeInsets.symmetric(horizontal: dynamicPadding, vertical: 4),
+                        padding: EdgeInsets.symmetric(
+                          horizontal: dynamicPadding,
+                          vertical: 4,
+                        ),
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
@@ -1206,7 +1423,9 @@ class _Page1State extends State<Page1> with WidgetsBindingObserver {
                                     fit: BoxFit.scaleDown,
                                     child: Text(
                                       current['title'] ?? '',
-                                      style: Theme.of(context).textTheme.headlineMedium,
+                                      style: Theme.of(
+                                        context,
+                                      ).textTheme.headlineMedium,
                                     ),
                                   ),
                                   const SizedBox(height: 4),
@@ -1214,7 +1433,10 @@ class _Page1State extends State<Page1> with WidgetsBindingObserver {
                                     fit: BoxFit.scaleDown,
                                     child: Text(
                                       current['subtitle'] ?? '',
-                                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: Colors.black54),
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodyMedium
+                                          ?.copyWith(color: Colors.black54),
                                     ),
                                   ),
                                 ],
@@ -1229,13 +1451,16 @@ class _Page1State extends State<Page1> with WidgetsBindingObserver {
                     // Main display area (rounded, floating, clipped image + votes + share)
                     Expanded(
                       flex: 4,
-                      child: Center( // WRAPPED IN CENTER TO ENSURE PROPER CENTERING
+                      child: Center(
+                        // WRAPPED IN CENTER TO ENSURE PROPER CENTERING
                         child: SingleChildScrollView(
                           child: Column(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
                               Padding(
-                                padding: EdgeInsets.symmetric(horizontal: dynamicPadding),
+                                padding: EdgeInsets.symmetric(
+                                  horizontal: dynamicPadding,
+                                ),
                                 child: SizedBox(
                                   width: imageSize,
                                   // Remove fixed height to prevent overflow; let it adapt
@@ -1244,8 +1469,13 @@ class _Page1State extends State<Page1> with WidgetsBindingObserver {
                                     child: Container(
                                       decoration: BoxDecoration(
                                         color: Colors.white,
-                                        borderRadius: BorderRadius.circular(20.0),
-                                        border: Border.all(color: orange, width: 9.0),
+                                        borderRadius: BorderRadius.circular(
+                                          20.0,
+                                        ),
+                                        border: Border.all(
+                                          color: orange,
+                                          width: 9.0,
+                                        ),
                                         boxShadow: const [
                                           BoxShadow(
                                             blurRadius: 14,
@@ -1256,16 +1486,22 @@ class _Page1State extends State<Page1> with WidgetsBindingObserver {
                                         ],
                                       ),
                                       child: ClipRRect(
-                                        borderRadius: BorderRadius.circular(12.0),
+                                        borderRadius: BorderRadius.circular(
+                                          12.0,
+                                        ),
                                         child: Image.asset(
                                           current['image'] ?? '',
                                           fit: BoxFit.cover,
-                                          errorBuilder: (context, error, stackTrace) {
-                                            return Container(
-                                              color: Colors.grey.shade200,
-                                              child: const Icon(Icons.image_not_supported, color: Colors.grey),
-                                            );
-                                          },
+                                          errorBuilder:
+                                              (context, error, stackTrace) {
+                                                return Container(
+                                                  color: Colors.grey.shade200,
+                                                  child: const Icon(
+                                                    Icons.image_not_supported,
+                                                    color: Colors.grey,
+                                                  ),
+                                                );
+                                              },
                                         ),
                                       ),
                                     ),
@@ -1279,12 +1515,14 @@ class _Page1State extends State<Page1> with WidgetsBindingObserver {
                       ),
                     ),
 
-
                     // Bottom CTA - same dimensions as Layer2Page bottom group (design standard)
                     Flexible(
                       flex: 1,
                       child: Padding(
-                        padding: EdgeInsets.symmetric(horizontal: dynamicPadding, vertical: 8),
+                        padding: EdgeInsets.symmetric(
+                          horizontal: dynamicPadding,
+                          vertical: 8,
+                        ),
                         child: Container(
                           decoration: BoxDecoration(
                             border: Border.all(
@@ -1296,7 +1534,9 @@ class _Page1State extends State<Page1> with WidgetsBindingObserver {
                           child: Container(
                             decoration: BoxDecoration(
                               color: orange,
-                              borderRadius: BorderRadius.circular(10.5), // Match parent border radius minus border width
+                              borderRadius: BorderRadius.circular(
+                                10.5,
+                              ), // Match parent border radius minus border width
                             ),
                             // Single cover: Select alone (full width, same outer frame).
                             // Multiple covers: restore [→ | Select] (20% / 80%).
@@ -1310,29 +1550,39 @@ class _Page1State extends State<Page1> with WidgetsBindingObserver {
                                       style: ElevatedButton.styleFrom(
                                         backgroundColor: Colors.transparent,
                                         foregroundColor: Colors.white,
-                                        padding: const EdgeInsets.symmetric(vertical: 18.0),
+                                        padding: const EdgeInsets.symmetric(
+                                          vertical: 18.0,
+                                        ),
                                         shadowColor: Colors.transparent,
                                         elevation: 0,
                                       ),
-                                      child: const Icon(Icons.arrow_forward, color: Colors.white),
+                                      child: const Icon(
+                                        Icons.arrow_forward,
+                                        color: Colors.white,
+                                      ),
                                     ),
                                   ),
                                   Container(
                                     width: 3.0,
                                     height: 65.0,
                                     color: Colors.white.withOpacity(0.9),
-                                    margin: const EdgeInsets.symmetric(horizontal: 2.0),
+                                    margin: const EdgeInsets.symmetric(
+                                      horizontal: 2.0,
+                                    ),
                                   ),
                                   const SizedBox(width: 4.0),
                                 ],
                                 Expanded(
                                   flex: offers.length > 1 ? 4 : 1,
                                   child: ElevatedButton(
-                                    onPressed: () => _handleSelect(_currentIndex),
+                                    onPressed: () =>
+                                        _handleSelect(_currentIndex),
                                     style: ElevatedButton.styleFrom(
                                       backgroundColor: Colors.transparent,
                                       foregroundColor: Colors.white,
-                                      padding: const EdgeInsets.symmetric(vertical: 22.5),
+                                      padding: const EdgeInsets.symmetric(
+                                        vertical: 22.5,
+                                      ),
                                       shadowColor: Colors.transparent,
                                       elevation: 0,
                                     ),
@@ -1358,8 +1608,6 @@ class _Page1State extends State<Page1> with WidgetsBindingObserver {
     );
   }
 
-  bool _landAuthOk = false;
-  bool _landStoreOk = false;
   Timer? _landIndicatorTimer;
   bool _landIndicatorStarted = false;
 
@@ -1369,49 +1617,13 @@ class _Page1State extends State<Page1> with WidgetsBindingObserver {
     unawaited(_refreshLandIndicators());
     _landIndicatorTimer?.cancel();
     _landIndicatorTimer = Timer.periodic(
-      const Duration(seconds: 12),
+      const Duration(seconds: 8),
       (_) => unawaited(_refreshLandIndicators()),
     );
   }
 
   Future<void> _refreshLandIndicators() async {
-    // Dual-rail indicators:
-    //   green  = chain / auth path (Celo when enabled, else chainz2 HTTP)
-    //   yellow = e2 catalogue bucket reachable
-    // With celoEnabled=false the left dot was permanently red because
-    // ChainClient.rpcReachable short-circuits. Probe chainz2 instead.
-    var network = false;
-    try {
-      if (AppConfig.celoEnabled) {
-        network = await ChainClient.instance.rpcReachable;
-      } else {
-        final uri = Uri.parse('${AppConfig.baseUrl}/');
-        final res = await http
-            .get(uri, headers: AppConfig.defaultHeaders)
-            .timeout(const Duration(seconds: 4));
-        // Any HTTP response means the process is up (200/404/302 all fine).
-        network = res.statusCode > 0 && res.statusCode < 600;
-      }
-    } catch (e) {
-      debugPrint('📶 chainz2 indicator probe failed: $e');
-      network = false;
-    }
-    var store = false;
-    if (AppConfig.e2AvailabilityEnabled) {
-      try {
-        store = await E2AvailabilityService.instance.probeReachable();
-      } catch (_) {}
-    }
-    if (!mounted) return;
-    setState(() {
-      _landAuthOk = network;
-      _landStoreOk = store;
-    });
-    debugPrint(
-      '📶 landing indicators '
-      '${AppConfig.celoEnabled ? "celo" : "chainz2"}=${network ? "green" : "off"} '
-      'bucket=${store ? "yellow" : "off"} base=${AppConfig.baseUrl}',
-    );
+    await _refreshAuthIndicator();
   }
 
   Widget? _buildStatusIcons() {
@@ -1419,25 +1631,27 @@ class _Page1State extends State<Page1> with WidgetsBindingObserver {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
+        // Green: auth, health, and wallet REST endpoints all respond.
         Tooltip(
-          message: _landAuthOk
-              ? (AppConfig.celoEnabled ? 'Celo RPC up' : 'chainz2 HTTP up')
-              : (AppConfig.celoEnabled ? 'Celo RPC down' : 'chainz2 HTTP down'),
+          message: _indicatorGreen
+              ? 'Chainz3 auth / health / wallet balances reachable'
+              : 'Chainz3 auth / health / wallet balances unavailable',
           child: Icon(
             Icons.circle,
             size: 10,
-            color: _landAuthOk ? Colors.green : Colors.red,
+            color: _indicatorGreen ? Colors.green : Colors.red,
           ),
         ),
         const SizedBox(width: 6),
+        // Yellow: both catalogue and transaction-history REST endpoints respond.
         Tooltip(
-          message: _landStoreOk
-              ? 'bucket up'
-              : 'bucket down',
+          message: _indicatorYellow
+              ? 'Chainz3 catalogues / transactions reachable'
+              : 'Chainz3 catalogues / transactions unavailable',
           child: Icon(
             Icons.circle,
             size: 10,
-            color: _landStoreOk ? const Color(0xFFEC5D10) : Colors.grey,
+            color: _indicatorYellow ? const Color(0xFFFBBF24) : Colors.grey,
           ),
         ),
       ],
@@ -1456,7 +1670,9 @@ class _Page1State extends State<Page1> with WidgetsBindingObserver {
               content: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Text('A new version is ready. Download and install to get the latest features.'),
+                  const Text(
+                    'A new version is ready. Download and install to get the latest features.',
+                  ),
                   const SizedBox(height: 16),
                   if (_isDownloading)
                     LinearProgressIndicator(value: _downloadProgress)
@@ -1513,41 +1729,55 @@ class _Page1State extends State<Page1> with WidgetsBindingObserver {
     if (Platform.isAndroid) {
       // For Android 13+ (API 33+), we don't need MANAGE_EXTERNAL_STORAGE for app downloads
       // Instead, use the app's private external directory
-      
+
       // Check Android version
       final androidInfo = await DeviceInfoPlugin().androidInfo;
       final sdkInt = androidInfo.version.sdkInt;
-      
+
       if (sdkInt >= 33) {
         // Android 13+: No special permissions needed for app's external directory
-        debugPrint('[_requestStoragePermission] Android 13+: Using app external directory');
+        debugPrint(
+          '[_requestStoragePermission] Android 13+: Using app external directory',
+        );
         return true;
       } else if (sdkInt >= 30) {
         // Android 11-12: Request MANAGE_EXTERNAL_STORAGE
         final status = await Permission.manageExternalStorage.request();
         if (status.isGranted) {
-          debugPrint('[_requestStoragePermission] MANAGE_EXTERNAL_STORAGE granted');
+          debugPrint(
+            '[_requestStoragePermission] MANAGE_EXTERNAL_STORAGE granted',
+          );
           return true;
         } else if (status.isPermanentlyDenied) {
-          debugPrint('[_requestStoragePermission] MANAGE_EXTERNAL_STORAGE permanently denied');
+          debugPrint(
+            '[_requestStoragePermission] MANAGE_EXTERNAL_STORAGE permanently denied',
+          );
           _showPermissionSettingsDialog();
           return false;
         } else {
-          debugPrint('[_requestStoragePermission] MANAGE_EXTERNAL_STORAGE denied');
+          debugPrint(
+            '[_requestStoragePermission] MANAGE_EXTERNAL_STORAGE denied',
+          );
           return false;
         }
       } else {
         // Android 10 and below: Request WRITE_EXTERNAL_STORAGE
         final status = await Permission.storage.request();
         if (status.isGranted) {
-          debugPrint('[_requestStoragePermission] WRITE_EXTERNAL_STORAGE granted');
+          debugPrint(
+            '[_requestStoragePermission] WRITE_EXTERNAL_STORAGE granted',
+          );
           return true;
         } else if (status.isPermanentlyDenied) {
-          debugPrint('[_requestStoragePermission] WRITE_EXTERNAL_STORAGE permanently denied');
+          debugPrint(
+            '[_requestStoragePermission] WRITE_EXTERNAL_STORAGE permanently denied',
+          );
           _showPermissionSettingsDialog();
           return false;
         } else {
-          debugPrint('[_requestStoragePermission] WRITE_EXTERNAL_STORAGE denied');
+          debugPrint(
+            '[_requestStoragePermission] WRITE_EXTERNAL_STORAGE denied',
+          );
           return false;
         }
       }
@@ -1570,7 +1800,7 @@ class _Page1State extends State<Page1> with WidgetsBindingObserver {
         // Check Android version for appropriate directory
         final androidInfo = await DeviceInfoPlugin().androidInfo;
         final sdkInt = androidInfo.version.sdkInt;
-        
+
         if (sdkInt >= 30) {
           // Android 11+: Use app's external files directory (no special permissions needed)
           dir = await getExternalStorageDirectory();
@@ -1578,7 +1808,9 @@ class _Page1State extends State<Page1> with WidgetsBindingObserver {
             // Fallback to app documents directory
             dir = await getApplicationDocumentsDirectory();
           }
-          debugPrint('[_startDownload] Android 11+: Using external storage directory: ${dir?.path}');
+          debugPrint(
+            '[_startDownload] Android 11+: Using external storage directory: ${dir?.path}',
+          );
         } else {
           // Android 10 and below: Check permissions first
           if (!await _requestStoragePermission()) {
@@ -1587,12 +1819,14 @@ class _Page1State extends State<Page1> with WidgetsBindingObserver {
             });
             return;
           }
-          
+
           // Try external storage, fallback to documents
           try {
             dir = await getExternalStorageDirectory();
           } catch (e) {
-            debugPrint('[_startDownload] External storage failed: $e, using documents directory');
+            debugPrint(
+              '[_startDownload] External storage failed: $e, using documents directory',
+            );
             dir = await getApplicationDocumentsDirectory();
           }
         }
@@ -1610,12 +1844,14 @@ class _Page1State extends State<Page1> with WidgetsBindingObserver {
       final downloadsDir = Directory(p.join(dir.path, 'downloads'));
       if (!await downloadsDir.exists()) {
         await downloadsDir.create(recursive: true);
-        debugPrint('[_startDownload] Created downloads directory: ${downloadsDir.path}');
+        debugPrint(
+          '[_startDownload] Created downloads directory: ${downloadsDir.path}',
+        );
       }
 
       final filePath = p.join(downloadsDir.path, 'app-update.apk');
       debugPrint('[_startDownload] Target file path: $filePath');
-      
+
       final file = File(filePath);
       if (await file.exists()) {
         debugPrint('[_startDownload] File already exists, deleting...');
@@ -1624,58 +1860,64 @@ class _Page1State extends State<Page1> with WidgetsBindingObserver {
 
       final uri = Uri.parse('${AppConfig.baseUrl}${updateLink!}');
       debugPrint('[_startDownload] Download URI: $uri');
-      
+
       // Use http client with better error handling and retry logic
       final httpClient = http.Client();
-      
+
       try {
         // Add retry logic for connection issues
         final streamedResponse = await _downloadWithRetry(
           httpClient,
           uri,
           maxRetries: 3,
-          initialDelay: const Duration(seconds: 2)
+          initialDelay: const Duration(seconds: 2),
         );
-        
-        debugPrint('[_startDownload] Streamed response status: ${streamedResponse.statusCode}');
-        
+
+        debugPrint(
+          '[_startDownload] Streamed response status: ${streamedResponse.statusCode}',
+        );
+
         if (streamedResponse.statusCode != 200) {
-          throw Exception('Download failed: HTTP ${streamedResponse.statusCode}');
+          throw Exception(
+            'Download failed: HTTP ${streamedResponse.statusCode}',
+          );
         }
 
         final totalBytes = streamedResponse.contentLength ?? 0;
         debugPrint('[_startDownload] Total bytes to download: $totalBytes');
-        
+
         var receivedBytes = 0;
         final sink = file.openWrite();
-        
+
         await for (final chunk in streamedResponse.stream) {
           sink.add(chunk);
           receivedBytes += chunk.length;
-          
+
           if (totalBytes > 0 && mounted) {
             setState(() {
               _downloadProgress = receivedBytes / totalBytes;
             });
           }
-          debugPrint('[_startDownload] Progress: $receivedBytes / $totalBytes (${(_downloadProgress * 100).toStringAsFixed(1)}%)');
+          debugPrint(
+            '[_startDownload] Progress: $receivedBytes / $totalBytes (${(_downloadProgress * 100).toStringAsFixed(1)}%)',
+          );
         }
-        
+
         await sink.close();
         final fileSize = await file.length();
-        debugPrint('[_startDownload] Download complete, file size: $fileSize bytes');
-        
+        debugPrint(
+          '[_startDownload] Download complete, file size: $fileSize bytes',
+        );
+
         if (mounted) {
           setState(() {
             _downloadedFilePath = filePath;
             _isDownloading = false;
           });
         }
-        
       } finally {
         httpClient.close();
       }
-      
     } catch (e) {
       debugPrint('[_startDownload] Exception caught: $e');
       if (mounted) {
@@ -1703,13 +1945,13 @@ class _Page1State extends State<Page1> with WidgetsBindingObserver {
     final file = File(_downloadedFilePath!);
     final exists = await file.exists();
     debugPrint('[_installApk] File exists: $exists at ${_downloadedFilePath}');
-    
+
     if (!exists) {
       debugPrint('[_installApk] File not found');
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('APK file not found')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('APK file not found')));
       }
       return;
     }
@@ -1736,7 +1978,7 @@ class _Page1State extends State<Page1> with WidgetsBindingObserver {
       try {
         final result = await OpenFile.open(_downloadedFilePath!);
         debugPrint('[_installApk] OpenFile result: ${result.message}');
-        
+
         if (result.type == ResultType.done) {
           if (mounted) {
             Navigator.of(context).pop(); // Close dialog
@@ -1751,24 +1993,29 @@ class _Page1State extends State<Page1> with WidgetsBindingObserver {
           throw Exception('OpenFile failed: ${result.message}');
         }
       } catch (openFileError) {
-        debugPrint('[_installApk] OpenFile failed, trying AndroidIntent: $openFileError');
-        
+        debugPrint(
+          '[_installApk] OpenFile failed, trying AndroidIntent: $openFileError',
+        );
+
         // Fallback to platform-specific file opening (commented out due to Linux platform issues)
-        debugPrint('[_installApk] APK downloaded but cannot launch installer on this platform');
+        debugPrint(
+          '[_installApk] APK downloaded but cannot launch installer on this platform',
+        );
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
-              content: Text('APK downloaded successfully. Please install manually on Android devices.'),
+              content: Text(
+                'APK downloaded successfully. Please install manually on Android devices.',
+              ),
               backgroundColor: Colors.green,
             ),
           );
         }
-        
+
         if (mounted) {
           Navigator.of(context).pop(); // Close dialog
         }
       }
-      
     } catch (e) {
       debugPrint('[_installApk] Install exception: $e');
       if (mounted) {
@@ -1837,20 +2084,22 @@ class _Page1State extends State<Page1> with WidgetsBindingObserver {
     );
   }
 
-
   // Add retry logic for download with exponential backoff
   Future<http.StreamedResponse> _downloadWithRetry(
     http.Client httpClient,
-    Uri uri,
-    {int maxRetries = 3, Duration initialDelay = const Duration(seconds: 2)}
-  ) async {
+    Uri uri, {
+    int maxRetries = 3,
+    Duration initialDelay = const Duration(seconds: 2),
+  }) async {
     for (int attempt = 1; attempt <= maxRetries; attempt++) {
       try {
         debugPrint('[_downloadWithRetry] Attempt $attempt of $maxRetries');
         final request = http.Request('GET', uri);
         final response = await httpClient.send(request);
-        debugPrint('[_downloadWithRetry] Attempt $attempt response status: ${response.statusCode}');
-        
+        debugPrint(
+          '[_downloadWithRetry] Attempt $attempt response status: ${response.statusCode}',
+        );
+
         if (response.statusCode == 200) {
           return response;
         } else {
@@ -1859,18 +2108,19 @@ class _Page1State extends State<Page1> with WidgetsBindingObserver {
         }
       } catch (e) {
         debugPrint('[_downloadWithRetry] Attempt $attempt failed: $e');
-        
+
         if (attempt == maxRetries) {
           throw Exception('Download failed after $maxRetries attempts: $e');
         }
-        
+
         // Exponential backoff with jitter
         final delay = initialDelay * (1 << (attempt - 1)); // 2^(attempt-1)
-        debugPrint('[_downloadWithRetry] Waiting ${delay.inSeconds} seconds before retry...');
+        debugPrint(
+          '[_downloadWithRetry] Waiting ${delay.inSeconds} seconds before retry...',
+        );
         await Future.delayed(delay);
       }
     }
     throw Exception('Download failed: Unknown error');
   }
-
 }

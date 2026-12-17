@@ -58,18 +58,3 @@ echo "  ANDROID_KEY_PASSWORD=(keyPassword in key.properties)"
 echo "  ANDROID_KEY_ALIAS=${ALIAS}"
 echo ""
 echo "Do NOT commit upload-keystore.jks or key.properties."
-echo ""
-echo "Verify (must print aliases without error):"
-echo "  keytool -list -keystore android/upload-keystore.jks -storepass \"\$STORE_PASS\""
-# Write helper for GitHub secret (single line, no wrap)
-B64_OUT="$AND/upload-keystore.b64.txt"
-base64 -w0 "$OUT_JKS" > "$B64_OUT" 2>/dev/null || base64 "$OUT_JKS" | tr -d '\n' > "$B64_OUT"
-echo "Also wrote $B64_OUT — paste entire file into ANDROID_KEYSTORE_B64 (one line)."
-# Round-trip check
-if printf '%s' "$(cat "$B64_OUT")" | base64 -d > /tmp/rt.jks \
-  && keytool -list -keystore /tmp/rt.jks -storepass "$STORE_PASS" >/dev/null; then
-  echo "Round-trip base64 OK"
-else
-  echo "WARNING: base64 round-trip failed — check base64 tool"
-fi
-rm -f /tmp/rt.jks

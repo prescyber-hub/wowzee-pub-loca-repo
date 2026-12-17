@@ -178,6 +178,7 @@ class _Layer3PageState extends State<Layer3Page> {
   bool _servedFromCache = false;
   DateTime? _itemsFetchedAt;
   String? _lastCategoryFilter;
+  int _itemsCacheGeneration = 0;
   bool _showEpisodeSelection = false;
   L3Item? _selectedItem;
   final Set<String> _selectedEpisodeIds = {};
@@ -196,6 +197,7 @@ class _Layer3PageState extends State<Layer3Page> {
     // When connectivity returns, ItemsCacheService revalidates every
     // category it had served stale and notifies; reload so any change
     // shows up without the user navigating away and back.
+    _itemsCacheGeneration = ItemsCacheService.instance.resetGeneration;
     ItemsCacheService.instance.addListener(_onItemsCacheChanged);
     _searchController.addListener(_onSearchChanged);
     _loadItems();
@@ -751,6 +753,17 @@ class _Layer3PageState extends State<Layer3Page> {
   void _onItemsCacheChanged() {
     if (!mounted) return;
     final svc = ItemsCacheService.instance;
+    if (_itemsCacheGeneration != svc.resetGeneration) {
+      _itemsCacheGeneration = svc.resetGeneration;
+      setState(() {
+        _cachedItems = [];
+        _servedFromCache = false;
+        _itemsFetchedAt = null;
+        _error = null;
+        _currentPage = 0;
+      });
+      return;
+    }
     // notifyListeners runs after revalidate sets isRevalidating=false.
     final cat = _lastCategoryFilter;
     if (cat != null && svc.recentlyUpdated.contains(cat)) {
@@ -763,12 +776,37 @@ class _Layer3PageState extends State<Layer3Page> {
 
   /// Checkout needs the backend: the wallet debit and the magnet link both come
   /// from Chainz. Browsing works offline, buying cannot.
-  bool _requireOnline() {
+  /// Purchase needs chainz REST (balance debit), not Storj e2.
+  /// ItemsCacheService.isOnline used to follow e2-only ConnectionService and
+  /// blocked buys while wallet still showed hundreds of ST from chainz.
+  /// Online preferred; offline purchase allowed when cached balance covers cost.
+  Future<bool> _requireOnline({int? tokenCost}) async {
     if (ItemsCacheService.instance.isOnline) return true;
+    try {
+      final uri = Uri.parse('${AppConfig.baseUrl}/');
+      final res = await http
+          .get(uri, headers: AppConfig.defaultHeaders)
+          .timeout(const Duration(seconds: 4));
+      if (res.statusCode > 0 && res.statusCode < 600) return true;
+    } catch (_) {}
+    // Offline path: last known ST is enough for this buy.
+    final bal = Wallet.instance.balance;
+    if (tokenCost != null && bal >= tokenCost) {
+      debugPrint('🛒 offline purchase allowed bal=$bal cost=$tokenCost');
+      return true;
+    }
+    if (tokenCost == null && bal > 0) {
+      // Item select before cost known — allow into detail; buy checks cost.
+      return true;
+    }
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('You are offline — browsing works, but purchases need a connection'),
+        SnackBar(
+          content: Text(
+            tokenCost != null
+                ? 'Offline and cached balance ($bal ST) is below $tokenCost ST'
+                : 'You are offline — open an item to buy with cached balance',
+          ),
           backgroundColor: Colors.orange,
         ),
       );
@@ -777,7 +815,7 @@ class _Layer3PageState extends State<Layer3Page> {
   }
 
   void _handleItemSelect(L3Item item) async {
-    if (!_requireOnline()) return;
+    if (!await _requireOnline()) return;
     if (!item.productionReady) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('This item is coming soon and not yet available for purchase.'), backgroundColor: Colors.orange),
@@ -954,7 +992,7 @@ class _Layer3PageState extends State<Layer3Page> {
 
   void _purchaseSelectedEpisodes() async {
     if (_selectedItem == null) return;
-    if (!_requireOnline()) return;
+    if (!await _requireOnline()) return;
     if (!_selectedItem!.productionReady) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -1205,6 +1243,7 @@ class _Layer3PageState extends State<Layer3Page> {
                               borderRadius: BorderRadius.circular(12),
                               child: CachedNetworkImage(
                                 cacheManager: PosterCache.instance,
+                                useOldImageOnUrlChange: true,
                                 imageUrl: item.imageUrl!,
                                 fit: BoxFit.cover,
                                 placeholder: (context, url) => Container(
@@ -1449,6 +1488,7 @@ class _Layer3PageState extends State<Layer3Page> {
                                             child: item.imageUrl != null
                                                 ? CachedNetworkImage(
                                                     cacheManager: PosterCache.instance,
+                                                    useOldImageOnUrlChange: true,
                                                     imageUrl: item.imageUrl!,
                                                     width: 56,
                                                     height: 56,

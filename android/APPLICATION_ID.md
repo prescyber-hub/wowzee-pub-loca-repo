@@ -2,8 +2,8 @@
 
 Current project uses:
 
-    applicationId = "com.example.loca_v6"
-    namespace     = "com.example.loca_v6"
+    applicationId = "com.wowzee.loca"
+    namespace     = "com.wowzee.loca"
 
 `com.example.*` is a template ID. Play Console rejects it for production,
 and sideloaded builds with example IDs look more suspicious to Play Protect.
@@ -25,7 +25,7 @@ is what users install).
 
 For a first clean install on a device that already has the old package:
 
-    adb uninstall com.example.loca_v6
+    adb uninstall com.wowzee.loca
 
 Then install the new signed release. Different applicationId = parallel install
 possible, but wallet data will not migrate automatically.

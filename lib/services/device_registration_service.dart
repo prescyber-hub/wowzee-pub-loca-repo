@@ -8,7 +8,6 @@ import '../config/app_config.dart';
 import '../utils/device_role.dart';
 import 'auth_service.dart';
 import 'device_identity_service.dart';
-import 'e2_availability_service.dart';
 import 'wallet_key_service.dart';
 import 'chain_client.dart';
 
@@ -139,12 +138,8 @@ class DeviceRegistrationService {
         }
       }
 
-      // Single authoritative registration (HTTP + optional e2 outbox).
-      debugPrint('📤 creating/adding device_id on chainz2: $deviceId');
+      // Chainz3 REST is the single authoritative registration path.
       await _registerDevice(deviceId, prefs);
-      if (AppConfig.e2AvailabilityEnabled) {
-        await _registerViaE2(deviceId, prefs);
-      }
       await _bindWallet(deviceId);
     } catch (e) {
       debugPrint('❌ Device registration check error: $e');
@@ -160,65 +155,6 @@ class DeviceRegistrationService {
 
   /// B5-style announce: PUT register_*.json — worker creates ClientDevice.
   /// No APK → chainz2 HTTP when availability layer is on.
-  static Future<void> _registerViaE2(
-    String deviceId,
-    SharedPreferences prefs,
-  ) async {
-    try {
-      String appVersion = '1.0.0';
-      try {
-        final packageInfo = await PackageInfo.fromPlatform();
-        appVersion = packageInfo.version;
-      } catch (_) {}
-
-      // Mint key + bind proof so the outbox register row can set wallet_address
-      // on drain — SMS / TAC / admin credits can target the device without a
-      // prior HTTP bind to chainz2 (tweaker path still benefits once bound).
-      String? addr;
-      String? nonce;
-      String? sig;
-      try {
-        addr = await WalletKeyService.instance.address();
-        if (addr != null && addr.isNotEmpty) {
-          final pack = await WalletKeyService.instance.bindProof(deviceId);
-          nonce = pack?.nonce;
-          sig = pack?.signature;
-          addr = pack?.address ?? addr;
-        }
-      } catch (e) {
-        debugPrint('🔗 bind proof for register skipped: $e');
-      }
-
-      final ok = await E2AvailabilityService.instance.putRegisterOutbox(
-        userId: deviceId,
-        appVersion: appVersion,
-        hardwareId: await DeviceIdentityService.getHardwareId(),
-        role: await currentRole(),
-        walletAddress: addr,
-        bindNonce: nonce,
-        bindSignature: sig,
-      );
-      if (ok) {
-        await prefs.setInt(_registrationRetryKey, 0);
-        debugPrint('✅ e2 register outbox queued for $deviceId');
-      } else {
-        debugPrint('❌ e2 register outbox PUT failed for $deviceId');
-      }
-    } catch (e) {
-      debugPrint('❌ e2 register error: $e');
-    }
-  }
-
-  /// Claim this device's own secp256k1 address on the backend.
-  ///
-  /// Runs AFTER registration, because binding needs a client_device row to
-  /// attach to. Called on every launch: re-binding the same address is a
-  /// server-side no-op, and after a reinstall that lost the key this is what
-  /// points future mints at the new one.
-  ///
-  /// Never throws and never blocks startup. The chain credit is a shadow
-  /// write on testnet — the wallet balance comes from chainz2's SQL ledger
-  /// either way, so a device that cannot bind is degraded, not broken.
   static Future<void> _bindWallet(String deviceId) async {
     try {
       await WalletKeyService.instance.ensureBound(deviceId);

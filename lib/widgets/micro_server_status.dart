@@ -25,46 +25,15 @@ class _MicroServerStatusChipState extends State<MicroServerStatusChip>
   }
 
   void _onPillTap() {
-    showDialog<void>(
-      context: context,
-      barrierDismissible: true,
-      builder: (ctx) {
-        return Dialog(
-          backgroundColor: Colors.transparent,
-          insetPadding: const EdgeInsets.symmetric(horizontal: 28, vertical: 24),
-          child: Material(
-            color: const Color(0xE60A0A0A),
-            borderRadius: BorderRadius.circular(12),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 14, 8, 16),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Row(
-                    children: [
-                      const Expanded(
-                        child: Text(
-                          'App server offline · pull down, Stop Wowzee, open again',
-                          style: TextStyle(
-                            color: Color(0xFFF5F0E6),
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.close, color: Color(0xFFB8B0A4), size: 20),
-                        onPressed: () => Navigator.of(ctx).pop(),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
-      },
-    );
+    MicroServerHealth.instance.ensure();
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Starting Wowzee service…'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
   }
 
   @override
@@ -87,7 +56,7 @@ class _MicroServerStatusChipState extends State<MicroServerStatusChip>
               child: Icon(Icons.flash_on, color: Colors.grey, size: 20),
             ),
             const SizedBox(width: 6),
-            GestureDetector(
+            InkWell(
               onTap: _onPillTap,
               child: AnimatedBuilder(
                 animation: _blink,
@@ -99,8 +68,10 @@ class _MicroServerStatusChipState extends State<MicroServerStatusChip>
                     t,
                   )!;
                   return Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
                     decoration: BoxDecoration(
                       color: bg,
                       borderRadius: BorderRadius.circular(999),

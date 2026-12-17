@@ -10,17 +10,20 @@ class WalletStatusCard extends StatefulWidget {
   final double balance;
   final String deviceId;
   final String walletStatus; // 'active' or 'inactive' (either service)
-  /// Supabase session persisted → green dot on Active.
+  /// Auth / health / wallet balances (chainz3 REST) active → green dot on Active.
   final bool authActive;
   final bool chainActive;
-  /// IDrive e2 catalog/profile reachable → yellow dot on Active.
+
+  /// Catalogues / transactions access (chainz3 REST) active → yellow dot on Active.
   final bool storeActive;
   final bool isTweaked;
   final double availableHeight;
   final bool isOffline;
+
   /// Streaming page: "X Downloading" / "Y Completed".
   final Widget? leftSlotOverride;
   final Widget? rightSlotOverride;
+
   /// When false, hide the large balance (Page3 app bar already shows it).
   final bool showBalance;
 
@@ -68,10 +71,16 @@ class _WalletStatusCardState extends State<WalletStatusCard>
       vsync: this,
     );
     _statusOpacityAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
-      CurvedAnimation(parent: _statusAnimationController, curve: Curves.easeInOut),
+      CurvedAnimation(
+        parent: _statusAnimationController,
+        curve: Curves.easeInOut,
+      ),
     );
     _iconScaleAnimation = Tween<double>(begin: 0.8, end: 1.0).animate(
-      CurvedAnimation(parent: _iconAnimationController, curve: Curves.elasticOut),
+      CurvedAnimation(
+        parent: _iconAnimationController,
+        curve: Curves.elasticOut,
+      ),
     );
     _statusAnimationController.forward();
     _iconAnimationController.forward();
@@ -157,13 +166,8 @@ class _WalletStatusCardState extends State<WalletStatusCard>
   }
 
   Widget _buildStatusTopRight() {
-    final active = widget.authActive || widget.storeActive ||
-        widget.walletStatus == 'active';
-    // Label colour: green when Supabase session is persisted; yellow when
-    // only the iDrive store is up; muted when inactive.
-    final labelColor = widget.authActive
-        ? const Color(0xFF4ADE80)
-        : (widget.storeActive ? const Color(0xFFFBBF24) : Colors.white70);
+    final active = widget.authActive && widget.storeActive;
+    final labelColor = active ? const Color(0xFF4ADE80) : Colors.white70;
     return Opacity(
       opacity: _statusOpacityAnimation.value,
       child: ScaleTransition(
@@ -180,16 +184,16 @@ class _WalletStatusCardState extends State<WalletStatusCard>
               ),
             ),
             const SizedBox(width: 6),
-            // Green = block network (Celo Sepolia)
+            // Green = auth/health/wallet balances active (chainz3 REST)
             Tooltip(
-              message: widget.chainActive
-                  ? 'Block network up'
-                  : 'Block network down',
+              message: widget.authActive
+                  ? 'Auth / health / wallet balances up'
+                  : 'Auth / health / wallet balances down',
               child: Container(
                 width: 8,
                 height: 8,
                 decoration: BoxDecoration(
-                  color: widget.chainActive
+                  color: widget.authActive
                       ? const Color(0xFF4ADE80)
                       : const Color(0xFFCF222E),
                   shape: BoxShape.circle,
@@ -197,18 +201,22 @@ class _WalletStatusCardState extends State<WalletStatusCard>
               ),
             ),
             const SizedBox(width: 4),
-            // Yellow = IDrive e2 reachable
+            // Yellow = catalogues / transactions access active (chainz3 REST)
             Tooltip(
               message: widget.storeActive
-                  ? 'Catalog store (sb) reachable'
-                  : 'Catalog store unreachable',
+                  ? 'Catalogues / transactions reachable'
+                  : 'Catalogues / transactions unreachable',
               child: Container(
                 width: 8,
                 height: 8,
                 decoration: BoxDecoration(
                   color: widget.storeActive
-                      ? const Color(0xFFEC5D10)
-                      : Colors.grey,
+                      ? const Color(
+                          0xFFFBBF24,
+                        ) // yellow = catalogues/transactions up
+                      : const Color(
+                          0xFF9CA3AF,
+                        ), // gray = catalogues/transactions down
                   shape: BoxShape.circle,
                 ),
               ),
