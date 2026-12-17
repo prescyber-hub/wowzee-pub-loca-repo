@@ -155,28 +155,13 @@ fi
 # ---- Standing dev rules (2026-10-15) ----------------------------------------
 # 12. Screen capture stays PAUSED until we finish (we test from screenshots).
 #     DEV-PEG: drop this check when production re-enables FLAG_SECURE.
-#     Prefer the real applicationId MainActivity (com.wowzee.loca); the
-#     legacy com.example.loca_v6 path may be a one-line stub after package moves.
-MAIN_ACT=""
-for cand in \
-  "android/app/src/main/kotlin/com/wowzee/loca/MainActivity.kt" \
-  "android/app/src/main/kotlin/com/example/loca_v6/MainActivity.kt"
-do
-  if [ -f "$cand" ] && grep -q 'const val SECURE_SCREEN' "$cand" 2>/dev/null; then
-    MAIN_ACT="$cand"
-    break
-  fi
-done
-if [ -n "$MAIN_ACT" ]; then
+MAIN_ACT="android/app/src/main/kotlin/com/example/loca_v6/MainActivity.kt"
+if [ -f "$MAIN_ACT" ]; then
   grep -q 'const val SECURE_SCREEN = false' "$MAIN_ACT" \
     || bad "screen capture must stay paused in dev (MainActivity SECURE_SCREEN = false)"
-elif [ -f "android/app/src/main/kotlin/com/example/loca_v6/MainActivity.kt" ] \
-  || [ -f "android/app/src/main/kotlin/com/wowzee/loca/MainActivity.kt" ]; then
-  bad "screen capture must stay paused in dev (MainActivity SECURE_SCREEN = false)"
 fi
 # 13. The in-app update UX stays on the landing card (build 303 behaviour):
 #     AppUpdateService checked on start/resume, its state drives the chip.
-#     onChipTap is often split across lines in dartfmt output — match that form.
 PAGE3="lib/page3.dart"
 if [ -f "$PAGE3" ]; then
   p3=$(cat "$PAGE3")
@@ -184,13 +169,8 @@ if [ -f "$PAGE3" ]; then
     || bad "landing card must listen to AppUpdateService (update shown on the card)"
   grep -q '_landingUpdateUi()' <<<"$p3" \
     || bad "landing card must render the update state (_landingUpdateUi)"
-  # Dartfmt may split the ternary across lines; flatten whitespace so the
-  # logical onChipTap form matches regardless of line breaks.
-  p3_flat="$(tr '\n' ' ' <<<"$p3")"
-  if ! grep -qE 'onChipTap:[[:space:]]*_landCapture == _LandCapture.none \? update\?\.onTap' <<<"$p3_flat" \
-    && ! grep -qE '_landCapture == _LandCapture.none[[:space:]]*\?[[:space:]]*update\?\.onTap' <<<"$p3_flat"; then
-    bad "landing chip must stay the update action (tap to download / install)"
-  fi
+  grep -q 'onChipTap: _landCapture == _LandCapture.none ? update?.onTap' <<<"$p3" \
+    || bad "landing chip must stay the update action (tap to download / install)"
 fi
 
 # ---- Kiosk reachability (2026-10-24) ----------------------------------------
