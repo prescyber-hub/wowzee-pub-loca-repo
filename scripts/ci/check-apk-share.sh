@@ -184,8 +184,11 @@ if [ -f "$PAGE3" ]; then
     || bad "landing card must listen to AppUpdateService (update shown on the card)"
   grep -q '_landingUpdateUi()' <<<"$p3" \
     || bad "landing card must render the update state (_landingUpdateUi)"
-  if ! grep -qE 'onChipTap:[[:space:]]*_landCapture == _LandCapture.none \? update\?\.onTap' <<<"$p3" \
-    && ! grep -qE '_landCapture == _LandCapture.none[[:space:]]*\?[[:space:]]*update\?\.onTap' <<<"$p3"; then
+  # Dartfmt may split the ternary across lines; flatten whitespace so the
+  # logical onChipTap form matches regardless of line breaks.
+  p3_flat="$(tr '\n' ' ' <<<"$p3")"
+  if ! grep -qE 'onChipTap:[[:space:]]*_landCapture == _LandCapture.none \? update\?\.onTap' <<<"$p3_flat" \
+    && ! grep -qE '_landCapture == _LandCapture.none[[:space:]]*\?[[:space:]]*update\?\.onTap' <<<"$p3_flat"; then
     bad "landing chip must stay the update action (tap to download / install)"
   fi
 fi
